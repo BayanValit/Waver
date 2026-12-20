@@ -10,3 +10,6 @@ code.js
 # IDE / OS
 .idea
 .DS_Store
+
+# Review testing video: uploaded to a GitHub release, not kept in git
+docs/video/*

@@ -33,7 +33,7 @@
 import en from './locales/en.json';
 
 const { widget } = figma;
-const { useSyncedState, AutoLayout, useEffect, waitForTask, usePropertyMenu } = widget;
+const { useSyncedState, AutoLayout, useEffect, waitForTask } = widget;
 
 interface Track {
   id: string;
@@ -202,8 +202,12 @@ function waveSvg(
 }
 
 // Messages from the window (ui.html)
+// 'token' — the window generation id (fresh on every iframe load): a
+// 'win-x' is accepted only from the CURRENT generation — on a platform
+// death the goodbye from the dead iframe arrives LATE (after self-healing
+// has already recreated the window), and it must not be processed
 type UIMessage =
-  | { type: 'ready' }
+  | { type: 'ready'; token: string }
   | { type: 'track-added'; name: string; url: string }
   | { type: 'remove-track'; id: string }
   | { type: 'transport'; isPlaying: boolean }
@@ -217,7 +221,10 @@ type UIMessage =
   | { type: 'clear-log' }
   | { type: 'hide-ui' }
   | { type: 'expand-ui' }
-  | { type: 'win-x' }
+  // 1 s liveness heartbeat from an alive iframe (the code side has no
+  // timers — the ping's freshness IS the liveness signal)
+  | { type: 'win-ping'; token: string }
+  | { type: 'win-x'; token: string }
   // manual — a manual button click (logged); the auto-next on onended is
   // sent without the flag (not logged)
   | { type: 'next'; manual?: boolean }
@@ -228,6 +235,13 @@ type UIMessage =
   // side re-bases the clock to it (see the 'play-started' case)
   | { type: 'play-started' }
   | { type: 'playlist-name'; name: string }
+  // rename a track: the window's inline name field (the playlist-title
+  // mechanic); the code side is the single writer — trim + the 60-char
+  // cap + a no-op when the name is unchanged
+  | { type: 'rename-track'; id: string; name: string }
+  // Anonymous like (not logged): the track id + the desired on/off state
+  // for this client's user; the code side is the single writer
+  | { type: 'like'; id: string; on: boolean }
   | { type: 'progress'; time: number; duration: number }
   // the canvas background fade: the window-driven theme progress
   // (0 = paused, 1 = playing; no timers on the code side)
@@ -246,12 +260,21 @@ const CORNER_MARGIN = 12;
 // "Hidden" window: a thin clickable strip (click — expand); the chip's
 // title-bar is Figma UI and cannot be clicked
 const HIDE_SIZE = { width: 120, height: 24 };
+// Liveness (window heartbeat): the 1 s 'win-ping' from the iframe is the
+// only "a window is alive" signal. An entry is LIVE (counted by the
+// window's listener chip) while its ping is younger than PING_STALE_MS;
+// the self-heal treats the iframe as "just killed by the platform" while
+// the last ping is younger than DEATH_FRESH_MS (a deliberate X close has
+// a ping several seconds old by the next commit)
+const PING_STALE_MS = 5000;
+const DEATH_FRESH_MS = 2500;
 // Top-right anchor for the strip AND the full window (screen px — stable
 // under any zoom/pan)
 const DEFAULT_POS = { x: 300, y: 0 };
 
-// Canvas size presets from the "Properties" menu; proportional scaling
-// relative to S=240
+// Canvas size: fixed at L (400 px) — the S/M/L "Properties" menu was
+// removed (changing the size started a new code run and reloaded the
+// window); the tile content scales relative to BASE_WIDTH
 const WIDGET_SIZES = { S: 240, M: 320, L: 400 };
 const BASE_WIDTH = 240;
 const ACCENT = '#8B5CF6';
@@ -273,6 +296,13 @@ function uiIsOpen(): boolean {
   } catch {
     return false;
   }
+}
+
+// A winState entry is "live" while its heartbeat is fresh (a closed /
+// crashed window stops pinging; a legacy pre-heartbeat entry without
+// lastPing is not live until its window reloads and posts 'ready')
+function isLiveEntry(e: WinEntry | undefined, now: number): boolean {
+  return !!e && !e.closedAt && typeof e.lastPing === 'number' && now - e.lastPing < PING_STALE_MS;
 }
 
 // Current window position in screen (window space) coordinates
@@ -339,6 +369,12 @@ interface WinEntry {
   closedAt?: number;
   // last strip position (screen coordinates); absent — the corner anchor
   stripPos?: { x: number; y: number };
+  // the token of the window generation that wrote this entry (the 'win-x'
+  // arbiter — see the UIMessage token)
+  token?: string;
+  // last heartbeat (ms epoch) — the window pings every second while its
+  // iframe is alive; a closed/crashed window stops
+  lastPing?: number;
 }
 
 function Widget() {
@@ -350,12 +386,17 @@ function Widget() {
   // universal default name (language-neutral)
   const [playlistName, setPlaylistName] = useSyncedState<string>('playlistName', 'Playlist');
   // widget size — shared (one node per board), survives restarts
-  const [sizeKey, setSizeKey] = useSyncedState<string>('widgetsize', 'M');
+  // (the 'widgetsize' synced key of legacy boards is simply unused now —
+  // the size menu was removed, the tile is fixed at L/400 px)
   const [progress, setProgress] = useSyncedState<Progress>('progress', DEFAULT_PROGRESS);
   const [log, setLog] = useSyncedState<LogEntry[]>('log', []);
   // interface language — shared by the whole board; 'en' is the only
   // supported language now (the synced value is kept for the future)
   const [lang, setLang] = useSyncedState<Lang>('lang', 'en');
+  // Anonymous likes: trackId → the names of the users who liked. The names
+  // never leave the code side (the window gets counts + its own ids) and no
+  // action is logged — the UI stays anonymous
+  const [likes, setLikes] = useSyncedState<Record<string, string[]>>('likes', {});
   const t = (key: string, vars?: Record<string, string | number>): string => translate(lang, key, vars);
 
   // Play-state theme progress for the background fade (0 = paused,
@@ -368,34 +409,34 @@ function Widget() {
   // playing; frozen on pause
   const [waveT, setWaveT] = useSyncedState<number>('wave-t', 0);
 
-  // "Properties" menu: canvas size (dropdown)
-  usePropertyMenu(
-    [
-      {
-        itemType: 'dropdown',
-        tooltip: t('menu.size'),
-        propertyName: 'widgetSize',
-        options: [
-          { option: 'S', label: t('menu.sizeS', { w: WIDGET_SIZES.S }) },
-          { option: 'M', label: t('menu.sizeM', { w: WIDGET_SIZES.M }) },
-          { option: 'L', label: t('menu.sizeL', { w: WIDGET_SIZES.L }) },
-        ],
-        selectedOption: sizeKey,
-      },
-    ],
-    (event) => {
-      if (event.propertyName === 'widgetSize' && event.propertyValue && WIDGET_SIZES[event.propertyValue as keyof typeof WIDGET_SIZES] !== undefined) {
-        setSizeKey(event.propertyValue);
-      }
-      // Platform: a handler that returns synchronously TERMINATES the
-      // code run (the window dies, the canvas freezes) — a
-      // never-resolving promise keeps the long-running widget alive
-      return new Promise<void>(() => {});
-    }
-  );
-
+  // "Properties" menu removed (user request): changing the size started a
+  // new code run and reloaded the window — the tile is fixed at L (400 px)
   function setMyWin(entry: WinEntry) {
-    setWinState((prev: Record<string, WinEntry>) => ({ ...prev, [uploaderName(lang)]: entry }));
+    const me = uploaderName(lang);
+    setWinState((prev: Record<string, WinEntry>) => ({
+      // the window-generation token survives the entry rewrite (it is set
+      // by 'ready'); rewriting the entry means the window is alive again,
+      // so a stale 'closed' mark is dropped
+      ...prev,
+      [me]: { ...prev[me], ...entry, closedAt: undefined, token: entry.token ?? prev[me]?.token },
+    }));
+  }
+
+  // Anonymous like: keyed by the acting user's name; the UI shows only the
+  // count and each client's own heart state; no log entry (the spec)
+  function toggleLike(id: string, on: boolean): void {
+    if (!tracks.some((t) => t.id === id)) return;
+    const name = uploaderName(lang);
+    setLikes((prev: Record<string, string[]>) => {
+      const list = prev[id] || [];
+      const has = list.indexOf(name) !== -1;
+      if (on === has) return prev; // no-op — no state churn
+      const next = on ? list.concat(name) : list.filter((u) => u !== name);
+      const out: Record<string, string[]> = { ...prev };
+      if (next.length) out[id] = next;
+      else delete out[id];
+      return out;
+    });
   }
 
   // "Hide" = shrink to a strip and park it (last strip position, otherwise
@@ -427,6 +468,17 @@ function Widget() {
   // reset: self-healing becomes active again
   function openUI(): void {
     const entry = winState[uploaderName(lang)];
+    // the "Run player" click itself starts a new code run, and the
+    // platform hides this client's UI at run start — re-show a
+    // hidden-but-alive iframe first (no reload: the sound must not be cut);
+    // recreate only a truly dead one
+    if (!uiIsOpen()) {
+      try {
+        figma.ui.show();
+      } catch {
+        // no UI to show — the iframe is dead, create below
+      }
+    }
     if (!uiIsOpen()) {
       // new window: was parked — go where it was; otherwise the TOP-RIGHT
       // ANCHOR (the same spot as strip parking)
@@ -440,8 +492,8 @@ function Widget() {
       if (pos) repositionAt(pos);
       return;
     }
-    // the window exists: if it is a strip — FIRST remember where it is
-    // (the user may have dragged it), then expand
+    // the window exists (re-shown or already open): if it is a strip —
+    // FIRST remember where it is (the user may have dragged it), then expand
     const wasParked = !!(entry && entry.mode === 'parked');
     const stripNow = wasParked ? currentPos() : null;
     try {
@@ -468,8 +520,35 @@ function Widget() {
     figma.ui.onmessage = (msg: UIMessage) => {
       switch (msg.type) {
         case 'ready':
-          // the window has loaded (possibly later than this effect)
+          // the window has loaded (possibly later than this effect). Its
+          // token becomes the current generation of this client's window;
+          // a fresh load is PROOF the UI is alive, so a stale 'closed'
+          // mark (if any) is dropped
+          if (msg.token) {
+            const me = uploaderName(lang);
+            setWinState((prev: Record<string, WinEntry>) => {
+              const e = prev[me];
+              return e
+                ? { ...prev, [me]: { ...e, token: msg.token, closedAt: undefined, lastPing: Date.now() } }
+                : { ...prev, [me]: { mode: 'open', openPos: { x: 0, y: 0 }, token: msg.token, lastPing: Date.now() } };
+            });
+          }
           postState();
+          break;
+        case 'win-ping':
+          // 1 s liveness heartbeat from an alive iframe (the code side
+          // has no timers — the ping's freshness IS the liveness). A ping
+          // proves the window is alive: a stale 'closed' mark (if any)
+          // is dropped. Runs while playing AND while paused
+          if (msg.token) {
+            const me = uploaderName(lang);
+            setWinState((prev: Record<string, WinEntry>) => {
+              const e = prev[me];
+              return e
+                ? { ...prev, [me]: { ...e, closedAt: undefined, lastPing: Date.now() } }
+                : { ...prev, [me]: { mode: 'open', openPos: { x: 0, y: 0 }, token: msg.token, lastPing: Date.now() } };
+            });
+          }
           break;
         case 'hide-ui':
           hideUI();
@@ -477,17 +556,27 @@ function Widget() {
         case 'expand-ui':
           openUI();
           break;
-        case 'win-x':
-          // deliberate X: mark it so self-healing does not restore the
-          // window (on a platform death the window is already self-healed
-          // by the time the message arrives → no mark needed)
-          if (!uiIsOpen()) {
+        case 'win-x': {
+          // A goodbye from a DYING window. Accepted only from the CURRENT
+          // window generation (token match): on a platform death the same
+          // message arrives late — after self-healing has already
+          // recreated the window (its 'ready' stored a fresh token) — and
+          // must be ignored. No uiIsOpen() guard: at message time the
+          // platform may still report the closing window as open (the
+          // teardown race) — the token is the arbiter, not the UI state.
+          // This is the FAST path; if the platform drops the message
+          // (empirical on Desktop), the heartbeat staleness in the effect
+          // marks the close on the next commit instead
+          const me = uploaderName(lang);
+          const e = winState[me];
+          if (msg.token && e && msg.token === e.token) {
             setWinState((prev: Record<string, WinEntry>) => {
-              const e = prev[uploaderName(lang)];
-              return e ? { ...prev, [uploaderName(lang)]: { ...e, closedAt: Date.now() } } : prev;
+              const cur = prev[me];
+              return cur ? { ...prev, [me]: { ...cur, closedAt: Date.now() } } : prev;
             });
           }
           break;
+        }
         case 'track-added': {
           // the window validates http(s), but the code side is the single
           // writer: re-check the protocol and cap the lengths
@@ -507,6 +596,12 @@ function Widget() {
           const i = tracks.findIndex((t) => t.id === id);
           if (i === -1) break;
           setTracks((prev: Track[]) => prev.filter((t) => t.id !== id));
+          setLikes((prev: Record<string, string[]>) => {
+            if (!prev[id]) return prev;
+            const out = { ...prev };
+            delete out[id];
+            return out;
+          });
           addLog({ user: uploaderName(lang), action: t('log.removedTrack'), detail: `«${tracks[i] ? tracks[i].name : id}»`, kind: 'bad' });
           if (i === current) {
             const restCount = tracks.length - 1;
@@ -640,6 +735,21 @@ function Widget() {
           }
           break;
         }
+        case 'rename-track': {
+          const id = String(msg.id);
+          const v = String(msg.name).trim().slice(0, 60);
+          const ti = tracks.findIndex((t) => t.id === id);
+          if (ti !== -1 && v && v !== tracks[ti].name) {
+            const old = tracks[ti].name;
+            setTracks((prev: Track[]) => prev.map((t, i) => (i === ti ? { ...t, name: v } : t)));
+            addLog({ user: uploaderName(lang), action: t('log.renamedTrack'), detail: `«${old}» → «${v}»`, kind: 'neutral' });
+          }
+          break;
+        }
+        case 'like':
+          // anonymous by spec: toggle the acting user's like, no log entry
+          toggleLike(String(msg.id), !!msg.on);
+          break;
         case 'next':
         case 'prev':
         case 'play-track': {
@@ -663,21 +773,49 @@ function Widget() {
       }
     };
 
-    // SELF-HEALING: this client had a window (a winState entry) and it is
-    // gone now — restore it (a deliberate X close is marked by closedAt)
-    const myWin = winState[uploaderName(lang)];
+    const now = Date.now();
+    // SELF-HEALING / deliberate-close decision for THIS client's window.
+    // The platform DESTROYS the client's iframe when a click on an onClick
+    // node starts a new code run (empirical: the audio and the wave-t
+    // frames stop) — a FRESH heartbeat (younger than DEATH_FRESH_MS) with
+    // the UI gone means a platform death: re-create the window so the
+    // playback resumes from the shared clock. A STALE heartbeat with the
+    // UI gone means a deliberate X close (or a crash): mark it closed
+    // (NO restore). A legacy entry without a heartbeat keeps the old
+    // self-heal behavior.
+    // ui.show() first: a no-op for a destroyed UI, a cheap no-reload
+    // re-show should the platform ever only hide the iframe
+    const myName = uploaderName(lang);
+    const myWin = winState[myName];
     if (myWin && !myWin.closedAt && !uiIsOpen()) {
-      try {
-        if (myWin.mode === 'parked') {
-          figma.showUI(__html__, HIDE_SIZE);
-          const p = myWin.stripPos || cornerScreenPos(HIDE_SIZE);
-          if (p) repositionAt(p);
-        } else {
-          figma.showUI(__html__, UI_SIZE);
-          repositionAt(myWin.openPos);
+      const pingAge = typeof myWin.lastPing === 'number' ? now - myWin.lastPing : Infinity;
+      if (myWin.lastPing == null || pingAge < DEATH_FRESH_MS) {
+        try {
+          figma.ui.show();
+        } catch {
+          // no UI to show — the iframe is dead, recreate below
         }
-      } catch {
-        // the window was not created — try on the next state change
+        if (!uiIsOpen()) {
+          try {
+            if (myWin.mode === 'parked') {
+              figma.showUI(__html__, HIDE_SIZE);
+              const p = myWin.stripPos || cornerScreenPos(HIDE_SIZE);
+              if (p) repositionAt(p);
+            } else {
+              figma.showUI(__html__, UI_SIZE);
+              repositionAt(myWin.openPos);
+            }
+          } catch {
+            // the window was not created — try on the next state change
+          }
+        }
+      } else {
+        // deliberate close: no restore; the shared clock (if playing)
+        // keeps running — the next window to open resumes from it
+        setWinState((prev: Record<string, WinEntry>) => {
+          const cur = prev[myName];
+          return cur && !cur.closedAt ? { ...prev, [myName]: { ...cur, closedAt: now } } : prev;
+        });
       }
     }
     // boards saved under the two-language version may carry a lang code
@@ -690,7 +828,20 @@ function Widget() {
 
   function postState() {
     try {
-      figma.ui.postMessage({ type: 'state', tracks, current, transport, volume, playlistName, log, lang });
+      // likes: counts only + the ids THIS client liked (the names never go
+      // to the window — the UI stays anonymous)
+      const me = uploaderName(lang);
+      const likeCounts: Record<string, number> = {};
+      const myLikes: string[] = [];
+      for (const id of Object.keys(likes)) {
+        likeCounts[id] = likes[id].length;
+        if (likes[id].indexOf(me) !== -1) myLikes.push(id);
+      }
+      // listeners: the users with a LIVE player window (a fresh heartbeat
+      // — open or parked/strip: the iframe is alive and can produce sound)
+      const nowL = Date.now();
+      const listeners = Object.keys(winState).filter((u) => isLiveEntry(winState[u], nowL)).length;
+      figma.ui.postMessage({ type: 'state', tracks, current, transport, volume, playlistName, log, lang, likes: likeCounts, myLikes, listeners });
     } catch {
       // the window is not open yet / still loading
     }
@@ -706,7 +857,7 @@ function Widget() {
 
   const track = tracks[current] || tracks[0];
   // widget width = the preset (the track row is the widest hug child)
-  const nameW = WIDGET_SIZES[sizeKey as keyof typeof WIDGET_SIZES] || WIDGET_SIZES.M;
+  const nameW = WIDGET_SIZES.L; // fixed 400 px — the size menu was removed
   const k = nameW / BASE_WIDTH;
   const px = (v: number) => Math.round(v * k);
   // the seeded wave, breathed by the 2 fps 'wave-anim' frames while
@@ -741,15 +892,19 @@ function Widget() {
       strokeWidth={2}
       direction="vertical"
     >
-      {/* Playlist name — read-only on the canvas (widget.Input hangs the
-          widget in this Figma build); edited in the window */}
-      <widget.Text fontSize={px(16)} fill="#EEF">
+      {/* Title: the playlist name (read-only on the canvas —
+          widget.Input hangs the widget in this Figma build; edited in the
+          window) */}
+      <widget.Text fontSize={px(16)} fill="#EEF" width={nameW}>
         {playlistName}
       </widget.Text>
       <widget.Text fontSize={px(14)} fill={lerpColor(ACCENT, '#222233', p)}>
         {track && track.author ? `DJ ${track.author}` : t('canvas.unknownDj')}
       </widget.Text>
-      <widget.Text fontSize={px(20)} fill="#FFFFFF" width={nameW}>
+      {/* Track name (a bit compact — 18 px). The like display (heart + the
+          counter) is NOT on the tile anymore — the tile stays clean; the
+          likes live in the window (the row and the mini strip) */}
+      <widget.Text fontSize={px(18)} fill="#FFFFFF" width={nameW}>
         {track ? track.name : t('canvas.noTracks')}
       </widget.Text>
       {/* Position: the seeded per-track waveform (stable everywhere,

@@ -1,13 +1,13 @@
 {
   "name": "waver",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Wave controller: keep everyone on the same wave — a shared music player for Figma and FigJam boards",
   "scripts": {
     "build": "esbuild widget-src/code.tsx --bundle --outfile=dist/code.js --target=es6 && node scripts/inject-locales.cjs",
     "lint": "eslint --ext .ts,.tsx --ignore-pattern node_modules .",
     "lint:fix": "eslint --ext .ts,.tsx --ignore-pattern node_modules --fix .",
     "tsc": "tsc --noEmit -p widget-src",
-    "watch": "npm run build -- --watch"
+    "watch": "node scripts/watch.cjs"
   },
   "author": "",
   "license": "",

@@ -26,11 +26,14 @@
   .titleWrap { display: flex; align-items: center; min-width: 0; cursor: text; }
   #pencil { color: var(--muted); font-size: 14px; margin-left: 5px; user-select: none; opacity: 0; }
   .titleWrap:hover #pencil, .titleInput:focus ~ #pencil { opacity: 1; color: var(--accent); }
-  #titlePrefix { font-size: 15px; font-weight: 600; }
+  /* the right side of the heading: the listener counter + the collapse
+     button (kept together — "next to Collapse") */
+  .headRight { display: flex; align-items: center; gap: 8px; }
+  #listeners { color: var(--muted); font-size: 11px; user-select: none; }
   /* The playlist name — an unobtrusive field: looks like a heading, dashed line on hover/focus */
   .titleInput { background: transparent; border: none; border-bottom: 1px dashed transparent;
                 color: var(--text); font-size: 15px; font-weight: 600; font-family: inherit;
-                width: 100px; outline: none; padding: 0; margin-left: 5px; }
+                width: 100px; outline: none; padding: 0; }
   .titleInput:hover, .titleInput:focus { border-bottom-color: var(--muted); }
   #hideBtn { display: inline-flex; align-items: center; gap: 5px; background: transparent; color: var(--muted); border: 1px solid #3a3a45; padding: 3px 10px; font-size: 11px; }
   #hideBtn:hover { color: var(--text); border-color: var(--muted); filter: none; }
@@ -78,8 +81,8 @@
   #addOk:disabled { opacity: 0.6; cursor: default; }
   #addOk:disabled:hover { filter: none; }
   #trackList li { padding: 6px 8px; border-radius: 6px;
-                  display: grid; grid-template-columns: minmax(0, 1fr) 74px 98px 28px;
-                  gap: 8px; align-items: center; cursor: grab; }
+                  display: grid; grid-template-columns: minmax(0, 1fr) 70px 84px 30px 20px;
+                  gap: 6px; align-items: center; cursor: grab; }
   #trackList li:active { cursor: grabbing; }
   /* DnD: the dragged row and the insertion line */
   #trackList li.dragging { opacity: 0.45; }
@@ -87,19 +90,67 @@
   #trackList li.drop-below { box-shadow: 0 2px 0 0 var(--accent); }
   #trackList li:hover { background: #34343f; }
   #trackList li.current { background: var(--accent); color: #fff; }
-  #trackList li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The name cell: two stacked layers in one flex slot + a pencil.
+     The DISPLAY layer (the ellipsized span) shows the committed name — an
+     <input> cannot render an ellipsis. The EDIT layer (the input, the
+     playlist-title mechanic: a click focuses it, Enter/click-away commits,
+     empty rolls back) is ALWAYS rendered but its text is transparent until
+     :focus — Chromium refuses to focus a visibility:hidden element
+     (empirical), so the input stays visible: hit-testable and natively
+     focusable, the span above it carries the text. The pencil is
+     display:none until hover/focus — the name then gets the whole cell */
+  #trackList li .nameWrap { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  #trackList li .nameField { position: relative; flex: 1 1 auto; min-width: 0;
+                             border-bottom: 1px dashed transparent; }
+  #trackList li .nameField:hover, #trackList li .nameField:focus-within { border-bottom-color: var(--muted); }
+  #trackList li .trackName { width: 100%; background: transparent; border: none;
+                             color: transparent; font-family: inherit; font-size: 12px;
+                             padding: 0; outline: none; }
+  #trackList li .trackName:focus { color: inherit; }
+  #trackList li .nameText { position: absolute; inset: 0; overflow: hidden;
+                             text-overflow: ellipsis; white-space: nowrap;
+                             pointer-events: none; font-size: 12px; }
+  #trackList li .trackName:focus ~ .nameText { display: none; }
+  #trackList li .tPencil { display: none; flex: none; color: var(--muted);
+                           font-size: 12px; user-select: none; }
+  #trackList li .nameWrap:hover .tPencil,
+  #trackList li .nameField:focus-within ~ .tPencil { display: inline-block; color: var(--accent); }
+  /* the active row's background IS the accent: an accent pencil would vanish
+     in it — black instead */
+  #trackList li.current .nameWrap:hover .tPencil,
+  #trackList li.current .nameField:focus-within ~ .tPencil { color: #000; }
   #trackList li .time { color: var(--muted); font-size: 10px; overflow: hidden;
                         text-overflow: ellipsis; white-space: nowrap; }
-  #trackList li .author { color: var(--muted); font-size: 11px; overflow: hidden;
+  #trackList li .author { color: var(--muted); font-size: 10px; overflow: hidden;
                           text-overflow: ellipsis; white-space: nowrap; }
   #trackList li.current .author, #trackList li.current .time { color: rgba(255, 255, 255, 0.85); }
-  #trackList li .del { flex-shrink: 0; padding: 1px 0; width: 100%; font-size: 11px; background: transparent;
-                       color: var(--muted); border: 1px solid #3a3a45; border-radius: 4px; }
-  #trackList li .del:hover { color: var(--error); border-color: var(--error); filter: none; }
+  /* Like: a white outline heart → a white fill (per-user, anonymous);
+     the count is an angular badge — always shown, even 0 */
+  #trackList li .likeCell { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+  .likeBtn { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center;
+             justify-content: center; background: transparent; border: none; padding: 0;
+             cursor: pointer; border-radius: 4px; }
+  .likeBtn svg { display: block; }
+  .likeBtn .hPath { fill: none; stroke: #fff; stroke-width: 2; }
+  .likeBtn.liked .hPath { fill: #fff; }
+  .likeBadge { padding: 0;
+               font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.4;
+               color: var(--text); align-self: self-end; }
+  /* Delete — a compact trash icon: gray by default, red on hover */
+  #trackList li .del { flex-shrink: 0; width: 20px; height: 20px; display: inline-flex;
+                       align-items: center; justify-content: center; background: transparent;
+                       border: none; padding: 0; color: var(--muted); border-radius: 4px; }
+  #trackList li .del svg { display: block; }
+  #trackList li .del:hover { color: var(--error); filter: none; }
   .row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
   #transportRow .tp { display: flex; gap: 8px; }
   /* Fixed button width: the ▶ glyph is wider than ⏸ */
   #transportRow .tp button { width: 40px; }
+  /* Disabled while the playlist can't support the action: play needs a
+     track, prev/next need two. A disabled button fires no click → no
+     transport post → the tile does not turn "playing" (accent) on an
+     empty playlist */
+  #transportRow .tp button:disabled { opacity: 0.35; cursor: default; }
   /* Emoji width varies between OS fonts: a fixed slot keeps the slider stable */
   .volIco { flex: none; width: 20px; text-align: center; }
   /* Right rail: everything right of a slider. Both rows reserve the same width,
@@ -107,6 +158,21 @@
   .rail { flex: none; width: var(--rail); display: flex; align-items: center; gap: 8px; }
   #volumeLabel { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted);
                  flex: none; width: 36px; }
+  /* Web autoplay hints (two states, JS: syncAutoHint): (1) .muted — the
+     track runs muted (the muted-autoplay fallback): the banner itself
+     pulses, any in-window click/key unmutes; (2) fully blocked — the play
+     button pulses, any in-window click/key starts it (JS: gestureStart) */
+  #autoHint { display: none; margin: 0 0 10px; padding: 6px 10px; border: 1px solid #facc15;
+              background: rgba(250, 204, 21, 0.1); color: #facc15; border-radius: 6px;
+              font-size: 12px; line-height: 1.4; }
+  #autoHint.on { display: block; }
+  /* fully blocked — draw the eye to the play button (it is the start) */
+  #autoHint.on:not(.muted) ~ #transportRow #playBtn { animation: playPulse 1.1s ease-in-out infinite; }
+  /* muted start — the play button shows the PAUSE glyph (a click would
+     pause for everyone), so the banner is the target: it pulses */
+  #autoHint.on.muted { animation: hintPulse 1.1s ease-in-out infinite; cursor: pointer; }
+  @keyframes playPulse { 0%, 100% { filter: none; } 50% { filter: brightness(1.4); } }
+  @keyframes hintPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
   /* Hide/show log button (an eye) — right of the volume; the state is local to the window */
   #logToggle { flex: none; display: inline-flex; align-items: center; justify-content: center;
                background: transparent; color: var(--muted); border: 1px solid #3a3a45;
@@ -134,26 +200,64 @@
   #seekLabel { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted);
                width: 100%; text-align: left; white-space: nowrap; overflow: hidden;
                text-overflow: ellipsis; }
-  /* A "hidden" window = a thin strip (shown when the iframe is < 300px wide); click — expand */
+  /* A "hidden" window = a thin strip (shown when the iframe is < 300px wide);
+     click — expand. Content: a full-width thin seek line on top (local audio
+     position, the same source as the main seek slider — display-only: the
+     strip's click expands) + one row [Expand zone] [🎧 listeners] [♥ likes of
+     the current track, interactive] — the counters are pinned to the right
+     edge, the zone fills the rest */
   #miniBar { position: fixed; inset: 0; z-index: 999; display: none; flex-direction: column;
-             align-items: center; justify-content: center; gap: 2px; background: var(--bg);
-             color: var(--text); font-size: 12px; cursor: pointer; user-select: none;
-             overflow: hidden; white-space: nowrap;
+             background: var(--bg); color: var(--text); font-size: 12px; cursor: pointer;
+             user-select: none; overflow: hidden; white-space: nowrap;
              transition: background-color .35s ease; }
   #miniBar:hover { background: var(--panel); }
   #miniBar.playing { background: var(--accent); }
   #miniBar.playing:hover { background: #7a4ce0; }
+  #miniBar .miniSeek { position: relative; top: 0; left: 0; right: 0; height: 2px;
+                       background: rgba(255, 255, 255, 0.18); }
+  #miniBar .miniSeekFill { height: 100%; width: 0; background: #fff; }
+  #miniBar .miniRow { flex: 1 1 auto; display: flex; align-items: center; gap: 4px;
+                      margin-right: 6px; font-size: 11px; }
+  /* The expand zone fills the space left of the counters: the label fades in
+     on hover over it — the reserved space means it NEVER shifts the counters */
+  #miniBar .miniExpandZone { flex: 1 1 auto; display: flex; justify-content: end; }
+  #miniBar .miniExpandLabel { opacity: 0; transition: opacity .15s ease; }
+  #miniBar:hover .miniExpandLabel { opacity: 1; }
+  /* hovering the like does not light up "Expand" (JS: the likeHover class —
+    the like keeps its own hover: the heart scales up) */
+  #miniBar.likeHover .miniExpandLabel { opacity: 0; }
+  #miniBar .miniListeners { flex: none; color: var(--muted); font-size: 11px; }
+  #miniBar.playing .miniListeners { color: rgba(255, 255, 255, 0.85); }
+  #miniLike { flex: none; display: inline-flex; align-items: center; gap: 3px;
+              background: transparent; border: none; padding: 0; margin: 0;
+              color: #fff; font-size: 11px; cursor: pointer; }
+  /* the whole button (heart AND the count) is the hover/click target; the
+     heart scales up smoothly on hover */
+  #miniLike svg { display: block; transition: transform .15s ease; }
+  #miniLike:hover svg { transform: scale(1.35); }
+  #miniLike .hPath { fill: none; stroke: #fff; stroke-width: 2; }
+  #miniLike.liked .hPath { fill: #fff; }
 </style>
 </head>
 <body>
-  <div id="miniBar" data-locale-title="win.openPlayer" title="Open player"><span data-locale="win.expand">Expand</span></div>
+  <div id="miniBar" data-locale-title="win.expandPlayer" title="Expand player">
+    <div class="miniSeek"><div class="miniSeekFill" id="miniSeekFill"></div></div>
+    <div class="miniRow">
+      <span class="miniExpandZone"><span class="miniExpandLabel" data-locale="win.expand">Expand</span></span>
+      <span id="miniListeners" data-locale-title="win.listenersTip" title="Listeners: users with an open player window">🎧 1</span>
+      <button id="miniLike" type="button" data-locale-title="win.like" title="Like this track"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path class="hPath" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span id="miniLikeCount">0</span></button>
+    </div>
+  </div>
   <div class="head">
     <!-- The playlist name: a field in the heading; a click on the group — edit mode -->
     <span class="titleWrap" data-locale-title="win.renamePlaylist" title="Rename the playlist">
-      <span id="titlePrefix">🎵 </span><input id="playlistTitle" class="titleInput" data-locale-placeholder="win.playlistPlaceholder" placeholder="Playlist" spellcheck="false"><span id="pencil">✎</span>
+      <input id="playlistTitle" class="titleInput" data-locale-placeholder="win.playlistPlaceholder" placeholder="Playlist" spellcheck="false"><span id="pencil">✎</span>
     </span>
-    <!-- The icon — inline SVG: the 🗕 emoji was rendered as a box (no glyph) -->
-    <button id="hideBtn" data-locale-title="win.collapseTitle" title="Collapse the window to a compact view"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M19 13H5v-2h14v2z"/></svg><span data-locale="win.collapse">Collapse</span></button>
+    <span class="headRight">
+      <span id="listeners" data-locale-title="win.listenersTip" title="Listeners: users with an open player window">🎧 1</span>
+      <!-- The icon — inline SVG: the 🗕 emoji was rendered as a box (no glyph) -->
+      <button id="hideBtn" data-locale-title="win.collapseTitle" title="Collapse the player to a compact view"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M19 13H5v-2h14v2z"/></svg><span data-locale="win.collapse">Collapse</span></button>
+    </span>
   </div>
 
   <ul id="trackList"></ul>
@@ -173,13 +277,19 @@
     </div>
   </form>
 
+  <!-- Web autoplay hint (two states, JS: syncAutoHint): a fresh window has
+       no in-iframe gesture ("Run player" is a canvas click) — the .muted
+       banner invites an unmute, the plain banner a start; the first
+       in-window click or key does it (JS: gestureStart) -->
+  <div id="autoHint" data-locale="win.autoBlocked">Autoplay blocked by the browser — click anywhere to start the sound</div>
+
   <div class="row" id="transportRow">
     <span class="tp">
       <button id="prevBtn" data-locale-title="win.prev" title="Previous">⏮</button>
       <button id="playBtn" data-locale-title="win.playPause" title="Play/Pause">▶</button>
       <button id="nextBtn" data-locale-title="win.next" title="Next">⏭</button>
     </span>
-    <span class="volIco">🔊</span>
+    <span class="volIco" id="volIco">🔊</span>
     <input type="range" id="volume" min="0" max="100" value="50" data-locale-title="win.volume" title="Set volume">
     <span class="rail">
       <span id="volumeLabel">50%</span>
@@ -202,7 +312,7 @@
 
   <!-- locales data: generated by `npm run build` from widget-src/locales/*.json —
        do not edit this block by hand -->
-  <script id="locales-data">window.__LOCALES__ = {"en":{"common.anonymous":"Anonymous","menu.size":"Widget size","menu.sizeS":"S — compact ({w}px)","menu.sizeM":"M — standard ({w}px)","menu.sizeL":"L — wide ({w}px)","canvas.openPlayer":"Open player","canvas.noTracks":"— no tracks —","canvas.unknownDj":"Unknown DJ","log.addedTrack":"added a track","log.removedTrack":"removed a track","log.reordered":"reordered","log.play":"play","log.pause":"pause","log.volume":"volume","log.playlistName":"playlist name","log.seek":"seek","log.startedTrack":"started a track","log.nextTrack":"next track","log.prevTrack":"previous track","win.openPlayer":"Open player","win.expand":"Expand","win.renamePlaylist":"Rename the playlist","win.collapseTitle":"Collapse the window to a compact view","win.collapse":"Collapse","win.playlistPlaceholder":"Playlist","win.addUrlPlaceholder":"Track link (https://…/track.mp3)","win.addLabelPlaceholder":"Label (optional)","win.cancel":"Cancel","win.ok":"OK","win.loading":"Loading…","win.prev":"Previous","win.playPause":"Play/Pause","win.next":"Next","win.volume":"Set volume","win.showLog":"Show log","win.hideLog":"Hide log","win.logEmpty":"— no actions yet —","win.listEmpty":"It's empty for now — add your first track","win.addTrack":"+  Add track","win.addTrackTitle":"Add a track by public link","win.rowHint":"drag to reorder (double-click to play)","win.addedAt":"Added at (MSK)","win.uploadedBy":"Uploaded by","win.deleteTrack":"Delete track","win.errUrlRequired":"A link is required — paste a public track link","win.errUrlInvalid":"Invalid link — a public http(s) URL to an audio file is required","win.errTimeout":"Failed to load (~20 s timeout). Please check the link.","win.errLoadFailed":"Failed to load the track: the URL is unavailable or it is not audio"}};</script>
+  <script id="locales-data">window.__LOCALES__ = {"en":{"common.anonymous":"Anonymous","canvas.openPlayer":"Run player","canvas.noTracks":"— no tracks —","canvas.unknownDj":"Unknown DJ","log.addedTrack":"added a track","log.removedTrack":"removed a track","log.reordered":"reordered","log.play":"play","log.pause":"pause","log.volume":"volume","log.playlistName":"playlist name","log.renamedTrack":"renamed a track","log.seek":"seek","log.startedTrack":"started a track","log.nextTrack":"next track","log.prevTrack":"previous track","win.openPlayer":"Run player","win.expand":"Expand","win.expandPlayer":"Expand player","win.renamePlaylist":"Rename the playlist","win.renameTrack":"Rename the track","win.collapseTitle":"Collapse the player to a compact view","win.listenersTip":"Listeners: users with an open player window","win.collapse":"Collapse","win.playlistPlaceholder":"Playlist","win.addUrlPlaceholder":"Track link (https://…/track.mp3)","win.addLabelPlaceholder":"Label (optional)","win.cancel":"Cancel","win.ok":"OK","win.loading":"Loading…","win.prev":"Previous","win.playPause":"Play/Pause","win.autoBlocked":"Autoplay blocked by the browser — click anywhere to start the sound","win.mutedHint":"The browser started this track muted — click anywhere to enable the sound","win.like":"Like this track","win.next":"Next","win.volume":"Set volume","win.showLog":"Show log","win.hideLog":"Hide log","win.logEmpty":"— no actions yet —","win.listEmpty":"It's empty for now — add your first track","win.addTrack":"+  Add track","win.addTrackTitle":"Add a track by public link","win.rowHint":"drag to reorder (double-click to play)","win.addedAt":"Added at (MSK)","win.uploadedBy":"Uploaded by","win.deleteTrack":"Delete track","win.errUrlRequired":"A link is required — paste a public track link","win.errUrlInvalid":"Invalid link — a public http(s) URL to an audio file is required","win.errTimeout":"Failed to load (~20 s timeout). Please check the link.","win.errLoadFailed":"Failed to load the track: the URL is unavailable or it is not audio"}};</script>
 
 <script>
 (function () {
@@ -211,12 +321,22 @@
   var audio = document.getElementById('audio');
   var logEl = document.getElementById('log');
   var playBtn = document.getElementById('playBtn');
+  var prevBtn = document.getElementById('prevBtn');
+  var nextBtn = document.getElementById('nextBtn');
   var listEl = document.getElementById('trackList');
   var titleInputEl = document.getElementById('playlistTitle');
+  var listenersEl = document.getElementById('listeners');
   var seekEl = document.getElementById('seek');
   var seekLabel = document.getElementById('seekLabel');
   var volumeEl = document.getElementById('volume');
   var volumeLabel = document.getElementById('volumeLabel');
+  var autoHint = document.getElementById('autoHint');
+  var volIco = document.getElementById('volIco');
+
+  // The like heart (a white outline → a white fill) and the delete trash
+  // icon (gray → red on hover, via currentColor)
+  var HEART_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path class="hPath" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+  var TRASH_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
 
   // Localization: the dictionaries are injected into ui.html at build
   // time; lang — from the code side (the state message), EN by default
@@ -245,13 +365,28 @@
 
   // Shared state from the code side (for all clients). transport — an
   // atomic object (isPlaying/startedAt/offset)
-  var state = { tracks: [], current: 0, transport: { isPlaying: false, startedAt: 0, offset: 0 }, volume: 50, playlistName: '', log: [] };
+  // This window generation's id (fresh on every iframe load): sent with
+  // 'ready' and 'win-x'. The code side accepts a 'win-x' only from the
+  // CURRENT generation — a platform death delivers the dead iframe's
+  // goodbye LATE (after the window has been self-healed), and it must
+  // not mark the fresh window as closed
+  var winToken = 'w' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36);
+  var state = { tracks: [], current: 0, transport: { isPlaying: false, startedAt: 0, offset: 0 }, volume: 50, playlistName: '', log: [], likes: {}, myLikes: [], listeners: 1 };
   var stateInited = false;
 
   var loadToken = 0;
   var playResolved = false; // the audio has actually started — the retry loop is off
   var selfStart = false; // this window sent the start command — a fresh start begins at 0, not at the sync clock
   var retryTimer = null;
+  // The browser (web) rejected the sound: no in-iframe gesture yet — the
+  // first in-window click/key starts it (the "Run player" canvas click
+  // does not count for this document)
+  var autoBlocked = false;
+  // Web onboarding, the muted variant: the browser rejected the un-muted
+  // play() but allowed the MUTED one — the track runs silent and already
+  // joins the sync; the first in-window click/key unmutes it (JS:
+  // gestureStart). audio.muted persists across track switches until then
+  var mutedStart = false;
   // The canvas background fade: the window is the animation clock;
   // widgetP — the last posted theme progress (0 = paused, 1 = playing)
   var widgetP = 0;
@@ -267,7 +402,7 @@
   var OPEN_SYNC_SEC = 10;
   var seeking = false;
   var lastProgSec = -1; // throttle for sending progress (whole-second changes only)
-  var listSig = null; // list signature (current + id) — redraw only on change
+  var listSig = null; // list signature (current + id:name + likes) — redraw only on change
   var lastLogSig = null; // log signature (length + ts of the last entry)
 
   function post(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
@@ -461,35 +596,112 @@
       li.draggable = true;
       li.title = t('win.rowHint');
 
-      var name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = tr.name;
-      name.title = tr.name; // the full name (the column truncates with an ellipsis)
+      // The name — two stacked layers: the ellipsized display span (the
+      // committed name; an <input> cannot render an ellipsis) + the edit
+      // input (the playlist-title mechanic: a click focuses it,
+      // Enter/click-away commits, empty rolls back) — always rendered, its
+      // text transparent until :focus (Chromium will not focus a
+      // visibility:hidden element). The pencil is display:none until
+      // hover/focus — the name gets the whole cell width
+      var nameWrap = document.createElement('span');
+      nameWrap.className = 'nameWrap';
+      var nameField = document.createElement('span');
+      nameField.className = 'nameField';
+      var name = document.createElement('input');
+      name.className = 'trackName';
+      name.type = 'text';
+      name.spellcheck = false;
+      name.value = tr.name;
+      var nameText = document.createElement('span');
+      nameText.className = 'nameText';
+      nameText.textContent = tr.name;
+      nameField.title = tr.name; // the full name (the cell truncates with an ellipsis)
+      var pencil = document.createElement('span');
+      pencil.className = 'tPencil';
+      pencil.textContent = '✎';
+      pencil.title = t('win.renameTrack');
+      nameField.appendChild(name);
+      nameField.appendChild(nameText);
+      nameWrap.appendChild(nameField);
+      nameWrap.appendChild(pencil);
+      nameWrap.onclick = function () { name.focus(); }; // ONE entry point, as the playlist
+      // commit on change (Enter/click away); empty — roll back
+      name.addEventListener('change', function () {
+        var v = name.value.trim();
+        if (v) post({ type: 'rename-track', id: tr.id, name: v });
+        else name.value = tr.name;
+      });
+      // the full-name tooltip is off while editing (the value is in flux)
+      name.addEventListener('focus', function () { nameField.title = ''; });
+      name.addEventListener('blur', function () {
+        li.draggable = true;
+        nameField.title = tr.name;
+      });
+      // the cap is 60 chars — the same cap as the code side
+      name.addEventListener('input', function (ev) {
+        if (!ev.isComposing && name.value.length > 60) name.value = name.value.slice(0, 60);
+      });
+      // the field must not trigger the row's dblclick-to-play (a double
+      // click selects a word while editing) — the interactive-control
+      // pattern, as the like button
+      nameWrap.ondblclick = function (ev) { ev.stopPropagation(); };
+      // text selection in the input must not start the row's drag
+      name.addEventListener('mousedown', function () { li.draggable = false; });
 
       var time = document.createElement('span');
       time.className = 'time';
       time.textContent = fmtAdded(tr.addedAt);
-      time.title = t('win.addedAt');
+      time.title = fmtAdded(tr.addedAt); // the full stamp (the column truncates)
 
       var author = document.createElement('span');
       author.className = 'author';
-      author.textContent = tr.author ? '· ' + tr.author : '';
+      author.textContent = tr.author ? tr.author : 'Unknown';
       author.title = t('win.uploadedBy');
 
       var del = document.createElement('button');
       del.className = 'del';
-      del.textContent = '✕';
+      del.type = 'button';
       del.title = t('win.deleteTrack');
+      del.innerHTML = TRASH_SVG;
       del.onclick = function (ev) {
         ev.stopPropagation();
         post({ type: 'remove-track', id: tr.id });
       };
-      // ✕ must not start dragging the row (restored on the mouseup below)
+      // the trash icon must not start dragging the row (restored on the
+      // mouseup below)
       del.addEventListener('mousedown', function () { li.draggable = false; });
 
-      li.appendChild(name);
+      // The like: a heart button + an angular count badge (always shown).
+      // Per-user and anonymous — the code side keys it by the acting user;
+      // the local update is instant, the shared echo confirms it
+      var likeCell = document.createElement('span');
+      likeCell.className = 'likeCell';
+      var likeBtn = document.createElement('button');
+      likeBtn.className = 'likeBtn' + (state.myLikes.indexOf(tr.id) !== -1 ? ' liked' : '');
+      likeBtn.type = 'button';
+      likeBtn.title = t('win.like');
+      likeBtn.innerHTML = HEART_SVG;
+      likeBtn.onclick = function (ev) {
+        ev.stopPropagation(); // not a row action (drag / play)
+        var on = state.myLikes.indexOf(tr.id) === -1;
+        state.likes[tr.id] = Math.max(0, (state.likes[tr.id] || 0) + (on ? 1 : -1));
+        if (on) state.myLikes.push(tr.id);
+        else state.myLikes.splice(state.myLikes.indexOf(tr.id), 1);
+        renderList();
+        post({ type: 'like', id: tr.id, on: on });
+      };
+      likeBtn.ondblclick = function (ev) { ev.stopPropagation(); }; // no play on a double click
+      likeBtn.addEventListener('mousedown', function () { li.draggable = false; }); // no row drag
+      var badge = document.createElement('span');
+      badge.className = 'likeBadge';
+      badge.textContent = String(state.likes[tr.id] || 0);
+      likeCell.appendChild(likeBtn);
+      likeCell.appendChild(badge);
+
+      li.appendChild(nameWrap);
       li.appendChild(time);
       li.appendChild(author);
+      li.appendChild(likeCell);
       li.appendChild(del);
       li.ondblclick = function () { selfStart = true; post({ type: 'play-track', index: i }); };
 
@@ -560,6 +772,66 @@
     if (Math.abs(audio.currentTime - (state.transport.offset || 0)) < 0.5) post({ type: 'play-started' });
   }
 
+  // The web autoplay hints: (1) the track runs MUTED (the muted-autoplay
+  // fallback) — the banner invites an unmute; (2) the sound is fully
+  // blocked — the banner invites a start and the play button pulses
+  function syncAutoHint() {
+    if (!autoHint) return;
+    var shared = !!state.transport.isPlaying;
+    // the muted banner — only while the muted track is actually RUNNING:
+    // not on a pause (shared or local), not with an empty playlist
+    if (mutedStart && state.tracks.length > 0 && shared && !audio.paused) {
+      autoHint.className = 'on muted';
+      autoHint.textContent = t('win.mutedHint');
+    } else if (autoBlocked && shared && audio.paused) {
+      autoHint.className = 'on';
+      autoHint.textContent = t('win.autoBlocked');
+    } else {
+      autoHint.className = '';
+    }
+    syncVolIcon(); // the volume icon follows the state too (idempotent)
+  }
+  // The volume icon: 🔇 while the muted-autoplay fallback is active
+  // (audio.muted — even while paused; the banner, unlike the icon, hides
+  // on a pause), otherwise 🔈/🔉/🔊 by the level
+  function syncVolIcon() {
+    if (!volIco) return;
+    volIco.textContent = audio.muted
+      ? '🔇'
+      : (state.volume < 34 ? '🔈' : state.volume < 67 ? '🔉' : '🔊');
+  }
+  // Transport buttons: play needs a track, prev/next need more than one.
+  // A disabled button fires no click → no transport post → the tile does
+  // not fake an "active" (accent) state on an empty playlist
+  function syncTransportButtons() {
+    var n = state.tracks.length;
+    playBtn.disabled = n < 1;
+    prevBtn.disabled = n < 2;
+    nextBtn.disabled = n < 2;
+  }
+  function blockAuto() {
+    if (autoBlocked) return;
+    autoBlocked = true;
+    syncAutoHint();
+  }
+  // Web autoplay fallback: browsers allow MUTED playback without a
+  // gesture. If a bare play() is rejected, retry muted — the window joins
+  // the shared clock immediately instead of showing a fake "paused" state
+  // while everyone else hears the track; the first in-window gesture
+  // unmutes (JS: gestureStart). Desktop — and a web document that already
+  // has a gesture — plays normally: the fallback never fires
+  function playWithMutedFallback() {
+    return audio.play().catch(function (err) {
+      if (err && err.name === 'NotAllowedError' && !audio.muted) {
+        mutedStart = true;
+        audio.muted = true;
+        syncAutoHint();
+        return audio.play();
+      }
+      throw err;
+    });
+  }
+
   // Autoplay retry loop: before play() check the shared state — do not
   // start the sound against a shared pause; on a successful start report
   // the transport to everyone (otherwise the canvas would show ▶ while
@@ -570,7 +842,7 @@
       retryTimer = null;
       if (playResolved) return;
       if (!state.transport.isPlaying) return; // respect the shared pause
-      audio.play().then(function () {
+      playWithMutedFallback().then(function () {
         playBtn.textContent = '⏸';
         markPlayStarted();
         if (!state.transport.isPlaying) {
@@ -580,7 +852,7 @@
           post({ type: 'position', time: audio.currentTime || 0 });
         }
       }).catch(function (err) {
-        if (err && err.name === 'NotAllowedError') scheduleRetry();
+        if (err && err.name === 'NotAllowedError') { blockAuto(); scheduleRetry(); }
       });
     }, 1000);
   }
@@ -617,7 +889,7 @@
           var pos = computedPos();
           if (isFinite(pos) && pos > 0.5) { try { audio.currentTime = pos; } catch (e) {} }
         }
-        audio.play().then(function () {
+        playWithMutedFallback().then(function () {
           if (token !== loadToken) return;
           if (!state.transport.isPlaying) {
             // the track was loading, and while it loaded a shared pause
@@ -631,6 +903,7 @@
         }).catch(function (err) {
           if (token !== loadToken) return;
           if (err && err.name === 'NotAllowedError') {
+            blockAuto();
             scheduleRetry();
           } else if (err && err.name === 'AbortError') {
             audio.addEventListener('loadedmetadata', function h() {
@@ -660,6 +933,12 @@
     if (!volPointer && document.activeElement !== volumeEl && state.volume !== volStable) volStable = state.volume;
     if (msg.playlistName) state.playlistName = msg.playlistName;
     if (msg.log) state.log = msg.log;
+    // anonymous likes: counts for the badges + the ids THIS window's user
+    // liked (the code side never sends the names)
+    if (msg.likes) state.likes = msg.likes;
+    if (msg.myLikes) state.myLikes = msg.myLikes;
+    // the listener counter (the code side counts the live player windows)
+    if (msg.listeners != null) state.listeners = msg.listeners;
     stateInited = true;
     // language change (the toggle in the "Properties" menu): re-apply the
     // static markup and rebuild the dynamic strings
@@ -682,14 +961,31 @@
       if (trackChanged) seekStable = 0;
       else if (Math.abs((state.transport.offset || 0) - seekStable) > 0.5) seekStable = state.transport.offset || 0;
     }
+    // the mini strip's seek line: a track change resets the fill (the old
+    // track's position would otherwise linger until the first timeupdate)
+    if (trackChanged) miniSeekFill.style.width = '0';
 
     volumeEl.value = state.volume;
     volumeLabel.textContent = state.volume + '%';
+    // the listener counter next to Collapse (🎧 + the users with a live window)
+    if (listenersEl) listenersEl.textContent = '🎧 ' + state.listeners;
     applyVolume();
     // rebuild the list DOM only when the list/current track actually
     // changed (the signature from the ids)
-    var sig = state.current + '|' + state.tracks.map(function (t) { return t.id; }).join(',');
-    if (sig !== listSig) { listSig = sig; renderList(); }
+    // the likes (the badge count + the per-user heart) are part of the row
+    var likesSig = state.tracks.map(function (tr) {
+        return (state.likes[tr.id] || 0) + (state.myLikes.indexOf(tr.id) !== -1 ? '*' : '');
+      }).join(',');
+    // the names are part of the signature: a rename must redraw EVERY
+    // window's list (ids alone would not notice it)
+    var sig = state.current + '|' + state.tracks.map(function (t) { return t.id + ':' + t.name; }).join(',') + '|' + likesSig;
+    // do not rebuild the list while a track-name field is being edited (a
+    // re-render would destroy the focused input and the in-progress name;
+    // the same guard the playlist title has) — the deferred redraw lands
+    // on the next broadcast
+    var ae = document.activeElement;
+    var editingName = !!(ae && ae.classList && ae.classList.contains('trackName'));
+    if (sig !== listSig && !editingName) { listSig = sig; renderList(); }
     var logSig = state.log.length + ':' + (state.log.length ? state.log[state.log.length - 1].ts : 0);
     if (logSig !== lastLogSig) { lastLogSig = logSig; renderLog(); }
     renderTitle();
@@ -719,7 +1015,7 @@
       // fresh window (0:00) always passes (pos >= -2), a desynced one
       // keeps its actual position
       if (isFinite(pos) && pos > 0.5 && pos >= audio.currentTime - 2) { try { audio.currentTime = pos; } catch (e) {} }
-      audio.play().then(function () {
+      playWithMutedFallback().then(function () {
         if (!state.transport.isPlaying) {
           // a canvas pause arrived while play() was still buffering —
           // respect it
@@ -731,6 +1027,7 @@
         markPlayStarted();
       }).catch(function (err) {
         if (err && err.name === 'NotAllowedError') {
+          blockAuto();
           scheduleRetry();
         }
       });
@@ -758,12 +1055,12 @@
       }
       if (state.transport.isPlaying && audio.paused) {
         playResolved = false; // a fresh start: the start report and the retry loop apply again
-        audio.play().then(function () {
+        playWithMutedFallback().then(function () {
           if (!state.transport.isPlaying) { audio.pause(); return; }
           playBtn.textContent = '⏸';
           markPlayStarted();
         }).catch(function (err) {
-          if (err && err.name === 'NotAllowedError') scheduleRetry();
+          if (err && err.name === 'NotAllowedError') { blockAuto(); scheduleRetry(); }
         });
       }
     } else if (state.transport.isPlaying && !audio.paused) {
@@ -781,6 +1078,8 @@
         }
       }
     }
+    syncAutoHint(); // the autoplay hint follows the shared state (idempotent)
+    syncTransportButtons(); // button availability follows the track count
   }
 
   window.onmessage = function (e) {
@@ -795,12 +1094,13 @@
   playBtn.onclick = function () {
     if (audio.paused) {
       // a click inside the iframe = a user gesture: try right away
-      audio.play().then(function () {
+      playWithMutedFallback().then(function () {
         playBtn.textContent = '⏸';
         markPlayStarted();
         if (!state.transport.isPlaying) post({ type: 'transport', isPlaying: true });
       }).catch(function (err) {
         if (err && err.name === 'NotAllowedError') {
+          blockAuto();
           scheduleRetry();
         }
       });
@@ -813,6 +1113,48 @@
       post({ type: 'transport', isPlaying: false });
     }
   };
+  // Web browsers: a fresh window has no gesture of its own ("Run player"
+  // is a canvas click, not an in-iframe one), so the first play() is
+  // rejected. The FIRST in-window click or key then either UNMUTES a
+  // muted start (ANY gesture, incl. the play button — the mute is lifted
+  // first, and the play button's click then does its own thing: in the
+  // playing state its glyph is pause, so that click also pauses) or
+  // STARTS a fully blocked audio (catch-up seek + play; the play button
+  // is excluded there — it has its own gesture path and a double start
+  // would race with its own click handler)
+  function gestureStart(ev) {
+    if (mutedStart) {
+      if (ev.type === 'pointerdown' && ev.button !== 0) return;
+      audio.muted = false;
+      mutedStart = false;
+      syncAutoHint();
+      return;
+    }
+    if (!autoBlocked || !state.transport.isPlaying || !audio.paused) return;
+    if (ev.type === 'pointerdown' && ev.button !== 0) return;
+    var el = ev.target;
+    if (el === playBtn) return;
+    if (ev.type === 'keydown') {
+      if (ev.key === 'Escape') return; // dismissing the add form is not "engaging"
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.type !== 'range') return; // typing
+    }
+    // catch up to the shared clock first (the same guard as the resume
+    // branch): a big backward jump is a stale offset, never a jitter
+    var pos = computedPos();
+    if (isFinite(pos) && pos > 0.5 && pos >= audio.currentTime - 2) { try { audio.currentTime = pos; } catch (e) {} }
+    audio.play().then(function () {
+      if (!state.transport.isPlaying) {
+        // a shared pause arrived while play() was buffering — respect it
+        audio.pause();
+        post({ type: 'position', time: audio.currentTime || 0 });
+        return;
+      }
+      playBtn.textContent = '⏸';
+      markPlayStarted();
+    }).catch(function () { /* still blocked — the hint stays */ });
+  }
+  window.addEventListener('pointerdown', gestureStart, true);
+  window.addEventListener('keydown', gestureStart, true);
   // manual — a MANUAL switch (goes to the shared log); the auto-next on
   // onended sends 'next' without the flag
   document.getElementById('nextBtn').onclick = function () { selfStart = true; post({ type: 'next', manual: true }); };
@@ -822,21 +1164,57 @@
   document.getElementById('hideBtn').onclick = function () { post({ type: 'hide-ui' }); };
 
   // A "hidden" window — a thin clickable strip: a click expands the full
-  // player (the chip's title-bar is Figma UI and cannot be clicked)
+  // player (the chip's title-bar is Figma UI and cannot be clicked). The
+  // strip shows: a thin seek line on top (the local audio position), the
+  // listener counter left of "Expand" and the current track's likes right
+  // of it (the only interactive piece)
   var miniBar = document.getElementById('miniBar');
+  var miniListeners = document.getElementById('miniListeners');
+  var miniLike = document.getElementById('miniLike');
+  var miniLikeCount = document.getElementById('miniLikeCount');
+  var miniSeekFill = document.getElementById('miniSeekFill');
   function syncMiniBar() {
     miniBar.style.display = window.innerWidth < 300 ? 'flex' : 'none';
     miniBar.classList.toggle('playing', !!state.transport.isPlaying);
+    // the listener counter (left of Expand) + the current track's likes
+    // (right of Expand; an empty playlist has no track to like)
+    miniListeners.textContent = '🎧 ' + state.listeners;
+    var cur = state.tracks[state.current] || null;
+    if (cur) {
+      miniLike.style.display = '';
+      miniLikeCount.textContent = String(state.likes[cur.id] || 0);
+      miniLike.classList.toggle('liked', state.myLikes.indexOf(cur.id) !== -1);
+    } else {
+      miniLike.style.display = 'none';
+    }
   }
   window.addEventListener('resize', syncMiniBar);
   miniBar.onclick = function () { post({ type: 'expand-ui' }); };
+  // "Expand" lights up only over the expandable area: while the pointer is
+  // on the like (its own hover: the heart scales) the label stays dark
+  miniLike.addEventListener('mouseenter', function () { miniBar.classList.add('likeHover'); });
+  miniLike.addEventListener('mouseleave', function () { miniBar.classList.remove('likeHover'); });
+  // the strip's like — the row's mechanic 1:1 (the local update is instant,
+  // the shared echo confirms it, no log entry); stopPropagation — a like
+  // is not an expand
+  miniLike.onclick = function (ev) {
+    ev.stopPropagation();
+    var cur = state.tracks[state.current];
+    if (!cur) return;
+    var on = state.myLikes.indexOf(cur.id) === -1;
+    state.likes[cur.id] = Math.max(0, (state.likes[cur.id] || 0) + (on ? 1 : -1));
+    if (on) state.myLikes.push(cur.id);
+    else state.myLikes.splice(state.myLikes.indexOf(cur.id), 1);
+    syncMiniBar();
+    post({ type: 'like', id: cur.id, on: on });
+  };
   syncMiniBar();
 
   // A deliberate X close: the iframe dies with the window — tell the code
   // (pagehide) so it does not restore the window (on a platform death the
   // code side distinguishes the case)
   window.addEventListener('pagehide', function () {
-    try { post({ type: 'win-x' }); } catch (e) {}
+    try { post({ type: 'win-x', token: winToken }); } catch (e) {}
   });
 
   // Seek. To the log — only at the END of the gesture (mouseup; the
@@ -870,11 +1248,16 @@
     }
   };
   audio.ontimeupdate = function () {
-    // the button always reflects the actual audio state
-    if (!audio.paused) playBtn.textContent = '⏸';
+    // the button always reflects the actual audio state; a live audio
+    // clears the autoplay-blocked flag (covers every successful start)
+    if (!audio.paused) { playBtn.textContent = '⏸'; autoBlocked = false; syncAutoHint(); }
     if (seeking) return;
     var max = isFinite(audio.duration) ? audio.duration : 0;
-    if (max > 0) seekEl.value = String(Math.round((audio.currentTime / max) * 1000));
+    if (max > 0) {
+      seekEl.value = String(Math.round((audio.currentTime / max) * 1000));
+      // the mini strip's seek line — the same position, local write only
+      miniSeekFill.style.width = Math.min(100, (audio.currentTime / max) * 100) + '%';
+    }
     seekLabel.textContent = fmt(audio.currentTime) + ' / ' + fmt(max);
   };
 
@@ -1066,7 +1449,16 @@
   };
 
   // boot: request the state from the code side
-  post({ type: 'ready' });
+  post({ type: 'ready', token: winToken });
+
+  // LIVENESS HEARTBEAT: the code side has no reliable timers, so this 1 s
+  // ping from the alive iframe is the only continuous "this window exists"
+  // signal — the listener counter, the self-heal, and the auto-pause all
+  // read its freshness. It stops automatically with the iframe (no
+  // cleanup needed). Runs while playing AND while paused
+  setInterval(function () {
+    try { post({ type: 'win-ping', token: winToken }); } catch (e) {}
+  }, 1000);
 })();
 </script>
 </body>
