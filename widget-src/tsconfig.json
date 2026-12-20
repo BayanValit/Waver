@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "jsx": "react",
+    "jsxFactory": "figma.widget.h",
+    "jsxFragmentFactory": "figma.widget.Fragment",
+    "target": "es2016",
+    "lib": [
+      "esnext",
+      "scripthost"
+    ],
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "moduleResolution": "node",
+    "strict": true,
+    "typeRoots": [
+      "../node_modules/@types",
+      "../node_modules/@figma"
+    ]
+  }
+}

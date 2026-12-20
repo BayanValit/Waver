@@ -1,0 +1,25 @@
+{
+  "name": "Waver",
+  "description": "Keep everyone on the same wave — a shared music player for Figma and FigJam boards. One DJ controls the playlist, every participant stays in sync.",
+  "id": "1555837937177969440",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "capabilities": [],
+  "enableProposedApi": false,
+  "enablePrivatePluginApi": false,
+  "documentAccess": "dynamic-page",
+  "editorType": [
+    "figma",
+    "figjam"
+  ],
+  "containsWidget": true,
+  "widgetApi": "1.0.0",
+  "ui": "ui.html",
+  "permissions": ["currentuser"],
+  "networkAccess": {
+    "allowedDomains": [
+      "*"
+    ],
+    "reasoning": "Users add direct public audio-file URLs (e.g. .mp3) that may be hosted on any domain. The widget only loads the audio URLs that users add to the shared playlist; no user data is sent to the developer. 'currentuser' is used to attribute actions in the shared activity log."
+  }
+}

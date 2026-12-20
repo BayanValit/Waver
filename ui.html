@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waver</title>
+<style>
+  /* Design tokens: changing the look = editing the variables */
+  :root {
+    --bg: #1e1e24;
+    --panel: #2a2a33;
+    --accent: #8b5cf6;
+    --text: #f4f4f6;
+    --muted: #9a9aa5;
+    --error: #f87171;
+    --ok: #4ade80;
+    --rail: 112px;
+  }
+  /* Full-height flex column: the list scrolls on its own, the other blocks are fixed */
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--text);
+         font-family: -apple-system, "Segoe UI", Arial, sans-serif; font-size: 13px;
+         display: flex; flex-direction: column; height: 100vh; box-sizing: border-box;
+         overflow: hidden; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  /* "🎵 + name field + pencil": the pencil appears on hover; a click on the group — edit mode */
+  .titleWrap { display: flex; align-items: center; min-width: 0; cursor: text; }
+  #pencil { color: var(--muted); font-size: 14px; margin-left: 5px; user-select: none; opacity: 0; }
+  .titleWrap:hover #pencil, .titleInput:focus ~ #pencil { opacity: 1; color: var(--accent); }
+  #titlePrefix { font-size: 15px; font-weight: 600; }
+  /* The playlist name — an unobtrusive field: looks like a heading, dashed line on hover/focus */
+  .titleInput { background: transparent; border: none; border-bottom: 1px dashed transparent;
+                color: var(--text); font-size: 15px; font-weight: 600; font-family: inherit;
+                width: 100px; outline: none; padding: 0; margin-left: 5px; }
+  .titleInput:hover, .titleInput:focus { border-bottom-color: var(--muted); }
+  #hideBtn { display: inline-flex; align-items: center; gap: 5px; background: transparent; color: var(--muted); border: 1px solid #3a3a45; padding: 3px 10px; font-size: 11px; }
+  #hideBtn:hover { color: var(--text); border-color: var(--muted); filter: none; }
+  /* Action log: its own scroll, read-only; content — from the code side (shared, survives a window close) */
+  #log { height: 104px; overflow-y: auto; padding: 5px 8px; margin: 10px 0 0; background: var(--panel);
+         border-radius: 6px; font-family: ui-monospace, Menlo, monospace;
+         font-size: 10px; line-height: 1.5; }
+  #log .logEmpty { color: var(--muted); }
+  #log .logTime { color: #6d6d7a; }
+  /* Line colors: green — add/play, red — pause/delete, neutral — name/volume, yellow — reorder/seek */
+  #log .logLine { color: #c9c9d4; overflow-wrap: anywhere; }
+  #log .logLine.ok { color: var(--ok); }
+  #log .logLine.bad { color: var(--error); }
+  #log .logLine.warn { color: #facc15; }
+  /* Row grid: name | time | author | ✕; flex:1 — the list's own scroll */
+  #trackList { list-style: none; margin: 0 0 8px; padding: 0 2px; flex: 1 1 auto;
+               min-height: 56px; overflow-y: auto; }
+  /* Empty state: text + a "plus" in the middle of the list area */
+  #trackList.empty { display: flex; flex-direction: column; justify-content: center; }
+  #trackList.empty li.empty { display: flex; flex-direction: column; align-items: center; gap: 10px;
+                              text-align: center; color: var(--muted); font-size: 13px;
+                              padding: 0; cursor: default; }
+  #trackList.empty li.empty:hover { background: none; }
+  #trackList.empty li.empty .addTrackBtn { width: 100%;  }
+  /* The "plus" after the last row — full width (-2px compensates the list padding) */
+  #trackList li.addRow { display: block; cursor: default; padding: 6px 0 0; margin: 0; }
+  #trackList li.addRow:hover { background: none; }
+  /* While the add form is open the "plus" is hidden (the form-open class, from JS) */
+  #trackList.form-open li.addRow { display: none; }
+  #trackList.form-open li.empty .addTrackBtn { display: none; }
+  .addTrackBtn { width: 100%; padding: 7px 10px; background: transparent; color: var(--muted);
+                 border: 1px dashed #3a3a45; border-radius: 6px; font-size: 12px; }
+  .addTrackBtn:hover { color: var(--text); border-color: var(--accent); filter: none; }
+  /* The mini add form — a separate container ABOVE the list */
+  #addForm { display: none; flex-direction: column; flex: 0 0 auto;
+             background: var(--panel); border: 1px solid #3a3a45; border-radius: 8px;
+             padding: 10px; margin: 0 0 8px; }
+  #addForm.open { display: flex; }
+  #addForm .field { margin-bottom: 6px; }
+  #addForm .field.invalid { border-color: var(--error); }
+  #addErr { min-height: 14px; font-size: 11px; color: var(--error); margin-bottom: 6px; }
+  .addFormBtns { display: flex; justify-content: flex-end; gap: 8px; }
+  #addCancel { background: transparent; color: var(--muted); border: 1px solid #3a3a45; }
+  #addCancel:hover { color: var(--text); border-color: var(--muted); filter: none; }
+  #addOk:disabled { opacity: 0.6; cursor: default; }
+  #addOk:disabled:hover { filter: none; }
+  #trackList li { padding: 6px 8px; border-radius: 6px;
+                  display: grid; grid-template-columns: minmax(0, 1fr) 74px 98px 28px;
+                  gap: 8px; align-items: center; cursor: grab; }
+  #trackList li:active { cursor: grabbing; }
+  /* DnD: the dragged row and the insertion line */
+  #trackList li.dragging { opacity: 0.45; }
+  #trackList li.drop-above { box-shadow: 0 -2px 0 0 var(--accent); }
+  #trackList li.drop-below { box-shadow: 0 2px 0 0 var(--accent); }
+  #trackList li:hover { background: #34343f; }
+  #trackList li.current { background: var(--accent); color: #fff; }
+  #trackList li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #trackList li .time { color: var(--muted); font-size: 10px; overflow: hidden;
+                        text-overflow: ellipsis; white-space: nowrap; }
+  #trackList li .author { color: var(--muted); font-size: 11px; overflow: hidden;
+                          text-overflow: ellipsis; white-space: nowrap; }
+  #trackList li.current .author, #trackList li.current .time { color: rgba(255, 255, 255, 0.85); }
+  #trackList li .del { flex-shrink: 0; padding: 1px 0; width: 100%; font-size: 11px; background: transparent;
+                       color: var(--muted); border: 1px solid #3a3a45; border-radius: 4px; }
+  #trackList li .del:hover { color: var(--error); border-color: var(--error); filter: none; }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  #transportRow .tp { display: flex; gap: 8px; }
+  /* Fixed button width: the ▶ glyph is wider than ⏸ */
+  #transportRow .tp button { width: 40px; }
+  /* Emoji width varies between OS fonts: a fixed slot keeps the slider stable */
+  .volIco { flex: none; width: 20px; text-align: center; }
+  /* Right rail: everything right of a slider. Both rows reserve the same width,
+     so the volume and seek sliders end flush at the right edge */
+  .rail { flex: none; width: var(--rail); display: flex; align-items: center; gap: 8px; }
+  #volumeLabel { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted);
+                 flex: none; width: 36px; }
+  /* Hide/show log button (an eye) — right of the volume; the state is local to the window */
+  #logToggle { flex: none; display: inline-flex; align-items: center; justify-content: center;
+               background: transparent; color: var(--muted); border: 1px solid #3a3a45;
+               border-radius: 6px; padding: 3px 6px;
+               user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #logToggle:hover { color: var(--text); border-color: var(--muted); filter: none; }
+  /* Icon choice — CSS (the logHidden class): on hover — the opposite icon (a hint) */
+  #logToggle .icoOff { display: none; }
+  #logToggle.logHidden .icoOpen { display: none; }
+  #logToggle.logHidden .icoOff { display: inline; }
+  #logToggle:hover .icoOpen, #logToggle.logHidden:hover .icoOff { display: none; }
+  #logToggle:hover .icoOff, #logToggle.logHidden:hover .icoOpen { display: inline; }
+  /* A long hold — the clear: a 5s progress fill (duration = HOLD_MS in JS, keep in sync) */
+  #logToggle.holding { position: relative; overflow: hidden; }
+  #logToggle.holding::before { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+      background: rgba(255, 255, 255, 0.14); transform-origin: left center;
+      animation: logHoldFill 5s linear forwards; }
+  @keyframes logHoldFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  button { padding: 5px 12px; background: var(--accent); color: #fff; border: none; border-radius: 6px;
+           cursor: pointer; font-size: 13px; }
+  button:hover { filter: brightness(1.1); }
+  input[type="range"] { flex: 1; }
+  .field { width: 100%; box-sizing: border-box; padding: 6px 8px; margin-bottom: 8px; background: var(--panel);
+           border: 1px solid #3a3a45; border-radius: 6px; color: var(--text); font-size: 12px; }
+  #seekLabel { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted);
+               width: 100%; text-align: left; white-space: nowrap; overflow: hidden;
+               text-overflow: ellipsis; }
+  /* A "hidden" window = a thin strip (shown when the iframe is < 300px wide); click — expand */
+  #miniBar { position: fixed; inset: 0; z-index: 999; display: none; flex-direction: column;
+             align-items: center; justify-content: center; gap: 2px; background: var(--bg);
+             color: var(--text); font-size: 12px; cursor: pointer; user-select: none;
+             overflow: hidden; white-space: nowrap;
+             transition: background-color .35s ease; }
+  #miniBar:hover { background: var(--panel); }
+  #miniBar.playing { background: var(--accent); }
+  #miniBar.playing:hover { background: #7a4ce0; }
+</style>
+</head>
+<body>
+  <div id="miniBar" data-locale-title="win.openPlayer" title="Open player"><span data-locale="win.expand">Expand</span></div>
+  <div class="head">
+    <!-- The playlist name: a field in the heading; a click on the group — edit mode -->
+    <span class="titleWrap" data-locale-title="win.renamePlaylist" title="Rename the playlist">
+      <span id="titlePrefix">🎵 </span><input id="playlistTitle" class="titleInput" data-locale-placeholder="win.playlistPlaceholder" placeholder="Playlist" spellcheck="false"><span id="pencil">✎</span>
+    </span>
+    <!-- The icon — inline SVG: the 🗕 emoji was rendered as a box (no glyph) -->
+    <button id="hideBtn" data-locale-title="win.collapseTitle" title="Collapse the window to a compact view"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M19 13H5v-2h14v2z"/></svg><span data-locale="win.collapse">Collapse</span></button>
+  </div>
+
+  <ul id="trackList"></ul>
+  <!-- The mini add form ABOVE the list: the link is required (front-end
+       http(s) validation), the label is optional. OK = "load and close":
+       the link is probed with a separate <audio> (without touching
+       playback) — success → the track goes to the playlist + the form
+       closes; error / ~20 s timeout → the form stays open, the error is
+       highlighted. Cancel/Esc — close without saving -->
+  <form id="addForm" autocomplete="off">
+    <input class="field" id="addUrl" data-locale-placeholder="win.addUrlPlaceholder" placeholder="Track link (https://…/track.mp3)" spellcheck="false" autocomplete="off">
+    <input class="field" id="addLabel" data-locale-placeholder="win.addLabelPlaceholder" placeholder="Label (optional)" spellcheck="false">
+    <div id="addErr"></div>
+    <div class="addFormBtns">
+      <button type="button" id="addCancel" data-locale="win.cancel">Cancel</button>
+      <button type="submit" id="addOk" data-locale="win.ok">OK</button>
+    </div>
+  </form>
+
+  <div class="row" id="transportRow">
+    <span class="tp">
+      <button id="prevBtn" data-locale-title="win.prev" title="Previous">⏮</button>
+      <button id="playBtn" data-locale-title="win.playPause" title="Play/Pause">▶</button>
+      <button id="nextBtn" data-locale-title="win.next" title="Next">⏭</button>
+    </span>
+    <span class="volIco">🔊</span>
+    <input type="range" id="volume" min="0" max="100" value="50" data-locale-title="win.volume" title="Set volume">
+    <span class="rail">
+      <span id="volumeLabel">50%</span>
+      <!-- Hide/show the log: the visible icon = the current state (the
+           logHidden class — collapsed by default). A ~5 s hold — the hidden log clear -->
+      <button id="logToggle" type="button" class="logHidden" data-locale-title="win.showLog" title="Show log"><svg class="icoOpen" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path><circle cx="12" cy="12" r="3"></circle></svg><svg class="icoOff" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg></button>
+    </span>
+  </div>
+
+  <div class="row" id="seekRow">
+    <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+    <span class="rail"><span id="seekLabel">0:00 / 0:00</span></span>
+  </div>
+
+  <div id="log"></div>
+
+  <audio id="audio" preload="auto"></audio>
+  <!-- The link probe on add (a separate audio — does not touch the player) -->
+  <audio id="addProbe" preload="auto"></audio>
+
+  <!-- locales data: generated by `npm run build` from widget-src/locales/*.json —
+       do not edit this block by hand -->
+  <script id="locales-data">window.__LOCALES__ = {"en":{"common.anonymous":"Anonymous","menu.size":"Widget size","menu.sizeS":"S — compact ({w}px)","menu.sizeM":"M — standard ({w}px)","menu.sizeL":"L — wide ({w}px)","canvas.openPlayer":"Open player","canvas.noTracks":"— no tracks —","canvas.unknownDj":"Unknown DJ","log.addedTrack":"added a track","log.removedTrack":"removed a track","log.reordered":"reordered","log.play":"play","log.pause":"pause","log.volume":"volume","log.playlistName":"playlist name","log.seek":"seek","log.startedTrack":"started a track","log.nextTrack":"next track","log.prevTrack":"previous track","win.openPlayer":"Open player","win.expand":"Expand","win.renamePlaylist":"Rename the playlist","win.collapseTitle":"Collapse the window to a compact view","win.collapse":"Collapse","win.playlistPlaceholder":"Playlist","win.addUrlPlaceholder":"Track link (https://…/track.mp3)","win.addLabelPlaceholder":"Label (optional)","win.cancel":"Cancel","win.ok":"OK","win.loading":"Loading…","win.prev":"Previous","win.playPause":"Play/Pause","win.next":"Next","win.volume":"Set volume","win.showLog":"Show log","win.hideLog":"Hide log","win.logEmpty":"— no actions yet —","win.listEmpty":"It's empty for now — add your first track","win.addTrack":"+  Add track","win.addTrackTitle":"Add a track by public link","win.rowHint":"drag to reorder (double-click to play)","win.addedAt":"Added at (MSK)","win.uploadedBy":"Uploaded by","win.deleteTrack":"Delete track","win.errUrlRequired":"A link is required — paste a public track link","win.errUrlInvalid":"Invalid link — a public http(s) URL to an audio file is required","win.errTimeout":"Failed to load (~20 s timeout). Please check the link.","win.errLoadFailed":"Failed to load the track: the URL is unavailable or it is not audio"}};</script>
+
+<script>
+(function () {
+  'use strict';
+
+  var audio = document.getElementById('audio');
+  var logEl = document.getElementById('log');
+  var playBtn = document.getElementById('playBtn');
+  var listEl = document.getElementById('trackList');
+  var titleInputEl = document.getElementById('playlistTitle');
+  var seekEl = document.getElementById('seek');
+  var seekLabel = document.getElementById('seekLabel');
+  var volumeEl = document.getElementById('volume');
+  var volumeLabel = document.getElementById('volumeLabel');
+
+  // Localization: the dictionaries are injected into ui.html at build
+  // time; lang — from the code side (the state message), EN by default
+  var LOCALES = window.__LOCALES__ || null;
+  var lang = 'en';
+  function t(key) {
+    if (LOCALES) {
+      var d = LOCALES[lang] || LOCALES.en;
+      if (d && d[key] !== undefined) return d[key];
+      if (LOCALES.en[key] !== undefined) return LOCALES.en[key];
+    }
+    return key;
+  }
+  // Applies the language to the static markup (data-locale* attributes);
+  // without the dictionaries the default English markup stays as is
+  function applyLocales() {
+    if (!LOCALES) return;
+    var byText = document.querySelectorAll('[data-locale]');
+    Array.prototype.forEach.call(byText, function (n) { n.textContent = t(n.getAttribute('data-locale')); });
+    var byPh = document.querySelectorAll('[data-locale-placeholder]');
+    Array.prototype.forEach.call(byPh, function (n) { n.setAttribute('placeholder', t(n.getAttribute('data-locale-placeholder'))); });
+    var byTitle = document.querySelectorAll('[data-locale-title]');
+    Array.prototype.forEach.call(byTitle, function (n) { n.setAttribute('title', t(n.getAttribute('data-locale-title'))); });
+    logToggleBtn.title = logToggleBtn.classList.contains('logHidden') ? t('win.showLog') : t('win.hideLog');
+  }
+
+  // Shared state from the code side (for all clients). transport — an
+  // atomic object (isPlaying/startedAt/offset)
+  var state = { tracks: [], current: 0, transport: { isPlaying: false, startedAt: 0, offset: 0 }, volume: 50, playlistName: '', log: [] };
+  var stateInited = false;
+
+  var loadToken = 0;
+  var playResolved = false; // the audio has actually started — the retry loop is off
+  var selfStart = false; // this window sent the start command — a fresh start begins at 0, not at the sync clock
+  var retryTimer = null;
+  // The canvas background fade: the window is the animation clock;
+  // widgetP — the last posted theme progress (0 = paused, 1 = playing)
+  var widgetP = 0;
+  var widgetAnimTimer = null;
+  var WIDGET_ANIM_MS = 350, WIDGET_ANIM_STEP = 33; // ~30 fps steps
+  // The waveform "breathing" clock: a time frame at 2 fps while playing
+  // (the code side has no timers; low rate on purpose — the swell is slow)
+  var waveTimer = null;
+  var WAVE_STEP_MS = 500;
+  // track-switch auto-correction window: during the first N seconds of a
+  // track a divergence from the shared clock is corrected BOTH ways (a
+  // client that started on its own buffering) — every switch re-syncs
+  var OPEN_SYNC_SEC = 10;
+  var seeking = false;
+  var lastProgSec = -1; // throttle for sending progress (whole-second changes only)
+  var listSig = null; // list signature (current + id) — redraw only on change
+  var lastLogSig = null; // log signature (length + ts of the last entry)
+
+  function post(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
+
+  function fmt(t) {
+    if (!isFinite(t) || t < 0) t = 0;
+    var m = Math.floor(t / 60), s = Math.floor(t % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  // Moscow time = UTC+3 fixed (no DST): tracks are added by people in
+  // different time zones — one "common" time for the whole list
+  function mskDate(ts) {
+    var d = new Date(ts);
+    // local fields → UTC → +3 hours (MSK)
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000 + 3 * 3600000);
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtAdded(ts) {
+    if (!ts) return '—';
+    var d = mskDate(ts);
+    return pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+  function fmtLogTime(ts) {
+    var d = mskDate(ts);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+  function renderLog() {
+    logEl.innerHTML = '';
+    if (!state.log.length) {
+      var e = document.createElement('div');
+      e.className = 'logEmpty';
+      e.textContent = t('win.logEmpty');
+      logEl.appendChild(e);
+      return;
+    }
+    // A line: time + user + action; textContent only — user strings are
+    // never parsed as HTML
+    state.log.forEach(function (en) {
+      var line = document.createElement('div');
+      line.className = 'logLine ' + (en.kind || 'neutral');
+      var t = document.createElement('span');
+      t.className = 'logTime';
+      t.textContent = fmtLogTime(en.ts) + '  ';
+      line.appendChild(t);
+      line.appendChild(document.createTextNode(en.user + ': ' + en.action + (en.detail ? ' ' + en.detail : '')));
+      logEl.appendChild(line);
+    });
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  // Hide/show the log — the eye button; the state is LOCAL to the window
+  // (icon choice — CSS, the logHidden class)
+  var logToggleBtn = document.getElementById('logToggle');
+  logEl.style.display = 'none'; // by default — collapsed
+  logToggleBtn.addEventListener('click', function (ev) {
+    // a "trailing" click arrives after a long hold — swallow it
+    // (otherwise the toggle would fire right after the clear)
+    if (holdFired) { holdFired = false; ev.preventDefault(); ev.stopPropagation(); return; }
+    var hide = !logToggleBtn.classList.contains('logHidden');
+    logToggleBtn.classList.toggle('logHidden', hide);
+    logEl.style.display = hide ? 'none' : '';
+    logToggleBtn.title = hide ? t('win.showLog') : t('win.hideLog');
+  });
+
+  // HIDDEN log clear: a ~5 s hold (mouse/touch) → 'clear-log'; feedback
+  // — the button's progress fill (the .holding class, CSS); the trailing
+  // click is swallowed by the holdFired flag
+  var HOLD_MS = 5000; // = the CSS fill duration (logHoldFill)
+  var holdTimer = null;
+  var holdFired = false;
+  function holdStart() {
+    if (holdTimer) return; // a hold is already in progress
+    holdFired = false;
+    logToggleBtn.classList.add('holding');
+    holdTimer = setTimeout(function () {
+      holdTimer = null;
+      holdFired = true;
+      post({ type: 'clear-log' });
+    }, HOLD_MS);
+  }
+  function holdEnd() {
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    logToggleBtn.classList.remove('holding');
+  }
+  logToggleBtn.addEventListener('mousedown', function (ev) {
+    if (ev.button === 0) holdStart();
+  });
+  window.addEventListener('mouseup', holdEnd); // releasing anywhere — the end
+  logToggleBtn.addEventListener('touchstart', function () { holdStart(); }, { passive: true });
+  logToggleBtn.addEventListener('touchend', function (ev) {
+    holdEnd();
+    if (holdFired) { ev.preventDefault(); holdFired = false; } // swallow the synthetic click
+  });
+  logToggleBtn.addEventListener('touchcancel', holdEnd);
+  // do not let the touch long-press menu interrupt the hold
+  logToggleBtn.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+
+  function computedPos() {
+    var t = state.transport;
+    if (!t.isPlaying || !t.startedAt) return t.offset || 0;
+    return t.offset + (Date.now() - t.startedAt) / 1000;
+  }
+
+  // The waveform "breathing": the code side has no timers, so the window
+  // posts a time frame at 2 fps while playing; pause → the frames stop
+  // (no board writes). Idempotent — called on every state application
+  function setWaveAnim(on) {
+    if (on && !waveTimer) {
+      waveTimer = setInterval(function () {
+        post({ type: 'wave-anim', t: Date.now() % 86400000 });
+      }, WAVE_STEP_MS);
+    } else if (!on && waveTimer) {
+      clearInterval(waveTimer);
+      waveTimer = null;
+    }
+  }
+
+  // The canvas background fade: the interpolated steps go to the code side
+  // ('widget-anim'), which lerps the theme colors
+  function animateWidget(target) {
+    if (widgetAnimTimer) { clearInterval(widgetAnimTimer); widgetAnimTimer = null; }
+    var from = widgetP;
+    if (Math.abs(target - from) < 0.01) return;
+    var t0 = Date.now();
+    widgetAnimTimer = setInterval(function () {
+      var k = Math.min(1, (Date.now() - t0) / WIDGET_ANIM_MS);
+      var e = 1 - Math.pow(1 - k, 3); // ease-out cubic
+      widgetP = from + (target - from) * e;
+      if (k >= 1) {
+        widgetP = target;
+        clearInterval(widgetAnimTimer);
+        widgetAnimTimer = null;
+      }
+      post({ type: 'widget-anim', value: widgetP });
+    }, WIDGET_ANIM_STEP);
+  }
+
+  // Volume curve: gain = (v/100)² — the low range is muted, the top is direct
+  function volumeGain(v) {
+    var g = Math.max(0, Math.min(100, v)) / 100;
+    return g * g;
+  }
+  function applyVolume() {
+    audio.volume = volumeGain(state.volume);
+  }
+
+  function clearDropMarks() {
+    Array.prototype.forEach.call(listEl.querySelectorAll('li'), function (el) {
+      el.classList.remove('drop-above', 'drop-below', 'dragging');
+    });
+  }
+
+  // The name field width — EXACTLY under the text: measured by a hidden
+  // span in the same font; +10px — room for the caret
+  var measureEl = document.createElement('span');
+  measureEl.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;font-size:15px;font-weight:600;font-family:inherit;';
+  document.body.appendChild(measureEl);
+  function titleFieldWidth(text) {
+    measureEl.textContent = text || t('win.playlistPlaceholder');
+    return Math.max(50, measureEl.offsetWidth) + 'px';
+  }
+  function renderTitle() {
+    // do not overwrite the field while the user is typing: the shared name
+    // arrives only after the commit — a state broadcast must not collapse
+    // it back to the old name (while editing the width follows 'input')
+    if (document.activeElement !== titleInputEl) {
+      titleInputEl.value = state.playlistName || '';
+      titleInputEl.style.width = titleFieldWidth(state.playlistName || '');
+    }
+  }
+
+  function renderList() {
+    listEl.innerHTML = '';
+    // the "plus" is INSIDE the list: an empty list — centered, otherwise
+    // — after the last row
+    if (!state.tracks.length) {
+      listEl.classList.add('empty');
+      var empty = document.createElement('li');
+      empty.className = 'empty';
+      var emptyText = document.createElement('span');
+      emptyText.textContent = t('win.listEmpty');
+      empty.appendChild(emptyText);
+      empty.appendChild(makeAddBtn());
+      listEl.appendChild(empty);
+      return;
+    }
+    listEl.classList.remove('empty');
+    state.tracks.forEach(function (tr, i) {
+      var li = document.createElement('li');
+      if (i === state.current) li.className = 'current';
+      li.draggable = true;
+      li.title = t('win.rowHint');
+
+      var name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = tr.name;
+      name.title = tr.name; // the full name (the column truncates with an ellipsis)
+
+      var time = document.createElement('span');
+      time.className = 'time';
+      time.textContent = fmtAdded(tr.addedAt);
+      time.title = t('win.addedAt');
+
+      var author = document.createElement('span');
+      author.className = 'author';
+      author.textContent = tr.author ? '· ' + tr.author : '';
+      author.title = t('win.uploadedBy');
+
+      var del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '✕';
+      del.title = t('win.deleteTrack');
+      del.onclick = function (ev) {
+        ev.stopPropagation();
+        post({ type: 'remove-track', id: tr.id });
+      };
+      // ✕ must not start dragging the row (restored on the mouseup below)
+      del.addEventListener('mousedown', function () { li.draggable = false; });
+
+      li.appendChild(name);
+      li.appendChild(time);
+      li.appendChild(author);
+      li.appendChild(del);
+      li.ondblclick = function () { selfStart = true; post({ type: 'play-track', index: i }); };
+
+      // DnD: the dragged row and the insertion line (top/bottom)
+      li.addEventListener('dragstart', function (ev) {
+        ev.dataTransfer.setData('text/plain', String(i));
+        ev.dataTransfer.effectAllowed = 'move';
+        li.classList.add('dragging');
+      });
+      li.addEventListener('dragover', function (ev) {
+        ev.preventDefault(); // without this the drop would not fire
+        ev.dataTransfer.dropEffect = 'move';
+        var r = li.getBoundingClientRect();
+        li.classList.remove('drop-above', 'drop-below');
+        li.classList.add(ev.clientY < r.top + r.height / 2 ? 'drop-above' : 'drop-below');
+      });
+      li.addEventListener('drop', function (ev) {
+        ev.preventDefault();
+        var from = parseInt(ev.dataTransfer.getData('text/plain'), 10);
+        var r = li.getBoundingClientRect();
+        var before = ev.clientY < r.top + r.height / 2;
+        clearDropMarks();
+        if (isNaN(from) || from === i) return;
+        var ids = state.tracks.map(function (t) { return t.id; });
+        var moved = ids.splice(from, 1)[0];
+        // the insertion position in the array AFTER the removal: if the
+        // row was dragged from the top (from < i), the target row shifted
+        // by -1
+        var at = before ? (from < i ? i - 1 : i) : (from < i ? i : i + 1);
+        ids.splice(at, 0, moved);
+        post({ type: 'reorder', ids: ids, moved: moved });
+      });
+      li.addEventListener('dragend', clearDropMarks);
+
+      listEl.appendChild(li);
+    });
+    var addRow = document.createElement('li');
+    addRow.className = 'addRow';
+    addRow.appendChild(makeAddBtn());
+    listEl.appendChild(addRow);
+  }
+
+  // The "plus" button (recreated by every renderList)
+  function makeAddBtn() {
+    var b = document.createElement('button');
+    b.className = 'addTrackBtn';
+    b.type = 'button';
+    b.textContent = t('win.addTrack');
+    b.title = t('win.addTrackTitle');
+    b.onclick = openAddForm;
+    return b;
+  }
+
+  // restore draggable after a ✕ click; the "plus" rows are not tracks
+  document.addEventListener('mouseup', function () {
+    Array.prototype.forEach.call(listEl.querySelectorAll('li'), function (li) {
+      if (li.classList.contains('addRow') || li.classList.contains('empty')) return;
+      li.draggable = true;
+    });
+  });
+
+  function markPlayStarted() {
+    if (playResolved) return;
+    playResolved = true;
+    // the sound actually started: let the code side re-base the shared
+    // clock to "now". Only at (near) the shared offset — a late joiner
+    // caught up AHEAD of the offset and must not re-base
+    if (Math.abs(audio.currentTime - (state.transport.offset || 0)) < 0.5) post({ type: 'play-started' });
+  }
+
+  // Autoplay retry loop: before play() check the shared state — do not
+  // start the sound against a shared pause; on a successful start report
+  // the transport to everyone (otherwise the canvas would show ▶ while
+  // there is no sound)
+  function scheduleRetry() {
+    if (retryTimer || playResolved) return;
+    retryTimer = setTimeout(function () {
+      retryTimer = null;
+      if (playResolved) return;
+      if (!state.transport.isPlaying) return; // respect the shared pause
+      audio.play().then(function () {
+        playBtn.textContent = '⏸';
+        markPlayStarted();
+        if (!state.transport.isPlaying) {
+          // while play() was "buffering" the shared state was switched to
+          // pause — respect the pause and do NOT flip the state back
+          audio.pause();
+          post({ type: 'position', time: audio.currentTime || 0 });
+        }
+      }).catch(function (err) {
+        if (err && err.name === 'NotAllowedError') scheduleRetry();
+      });
+    }, 1000);
+  }
+
+  // Robust track change: wait for canplay before play(); on an
+  // AbortError (a reset race) retry after loadedmetadata
+  function loadTrack(i, wantPlay) {
+    var tr = state.tracks[i];
+    if (!tr) return;
+    var token = ++loadToken;
+    playResolved = false; // a new load: the start report and the retry loop apply again
+    var self = selfStart; // the start was commanded by THIS window
+    selfStart = false;
+    if (!wantPlay) clearTimeout(retryTimer); // do not play "head-on" if the shared state is a pause
+    audio.src = tr.url;
+    // a paused (re)load still restores the saved position (the shared
+    // offset); without this a re-opened window starts a paused track at 0:00
+    if (!wantPlay) {
+      var restorePos = function () {
+        if (token !== loadToken) return;
+        var p = computedPos();
+        if (isFinite(p) && p > 0.5) { try { audio.currentTime = p; } catch (e) {} }
+      };
+      if (audio.readyState >= 1) restorePos();
+      else audio.addEventListener('loadedmetadata', function h() { audio.removeEventListener('loadedmetadata', h); restorePos(); });
+    }
+    var doPlay = function () {
+      if (token !== loadToken) return;
+      if (wantPlay) {
+        // catch-up seek to the shared clock — for a late join or someone
+        // else's command. A self-commanded fresh start must stay at 0: a
+        // slow initial buffer must not skip the intro
+        if (!self) {
+          var pos = computedPos();
+          if (isFinite(pos) && pos > 0.5) { try { audio.currentTime = pos; } catch (e) {} }
+        }
+        audio.play().then(function () {
+          if (token !== loadToken) return;
+          if (!state.transport.isPlaying) {
+            // the track was loading, and while it loaded a shared pause
+            // was set on the canvas — do not start the sound
+            audio.pause();
+            post({ type: 'position', time: audio.currentTime || 0 });
+            return;
+          }
+          playBtn.textContent = '⏸';
+          markPlayStarted();
+        }).catch(function (err) {
+          if (token !== loadToken) return;
+          if (err && err.name === 'NotAllowedError') {
+            scheduleRetry();
+          } else if (err && err.name === 'AbortError') {
+            audio.addEventListener('loadedmetadata', function h() {
+              audio.removeEventListener('loadedmetadata', h);
+              if (token === loadToken) doPlay();
+            });
+          }
+        });
+      }
+    };
+    if (audio.readyState >= 1) { doPlay(); }
+    else { audio.addEventListener('canplay', function h() { audio.removeEventListener('canplay', h); doPlay(); }); }
+  }
+
+  function applyState(msg) {
+    var prevCurTr = state.tracks[state.current] || null;
+    var prevPlaying = state.transport.isPlaying;
+    var prevEpoch = state.transport.startedAt;
+    var firstInit = !stateInited;
+    if (msg.tracks) state.tracks = msg.tracks;
+    if (msg.current != null) state.current = msg.current;
+    if (msg.transport) state.transport = msg.transport;
+    state.volume = msg.volume != null ? msg.volume : state.volume;
+    // volStable (for the volume log) — external changes only: while the
+    // slider is being dragged, the echo of our own value does not reset
+    // "from"
+    if (!volPointer && document.activeElement !== volumeEl && state.volume !== volStable) volStable = state.volume;
+    if (msg.playlistName) state.playlistName = msg.playlistName;
+    if (msg.log) state.log = msg.log;
+    stateInited = true;
+    // language change (the toggle in the "Properties" menu): re-apply the
+    // static markup and rebuild the dynamic strings
+    if (msg.lang && msg.lang !== lang) {
+      lang = msg.lang;
+      applyLocales();
+      renderLog();
+      renderList();
+    }
+    // A track change — by the track ID at the current position, NOT by
+    // index: after deleting the current track the index usually does not
+    // change (0 → 0), but the track is different
+    var curTr = state.tracks[state.current] || null;
+    var trackChanged = firstInit ||
+      (curTr && prevCurTr && curTr.id !== prevCurTr.id) ||
+      (curTr && !prevCurTr);
+    // seekStable (for the seek log) — external position changes while
+    // our slider is not being dragged
+    if (!seeking) {
+      if (trackChanged) seekStable = 0;
+      else if (Math.abs((state.transport.offset || 0) - seekStable) > 0.5) seekStable = state.transport.offset || 0;
+    }
+
+    volumeEl.value = state.volume;
+    volumeLabel.textContent = state.volume + '%';
+    applyVolume();
+    // rebuild the list DOM only when the list/current track actually
+    // changed (the signature from the ids)
+    var sig = state.current + '|' + state.tracks.map(function (t) { return t.id; }).join(',');
+    if (sig !== listSig) { listSig = sig; renderList(); }
+    var logSig = state.log.length + ':' + (state.log.length ? state.log[state.log.length - 1].ts : 0);
+    if (logSig !== lastLogSig) { lastLogSig = logSig; renderLog(); }
+    renderTitle();
+    syncMiniBar();
+    // the canvas background fade: the first state — snap to the actual
+    // state (no fade on the window open); a play/pause transition — animate
+    if (firstInit) {
+      widgetP = state.transport.isPlaying ? 1 : 0;
+    } else if (prevPlaying !== state.transport.isPlaying) {
+      animateWidget(state.transport.isPlaying ? 1 : 0);
+    }
+    // the waveform breathing: 2fps time frames while playing, silence
+    // on pause (idempotent — runs on every state application)
+    setWaveAnim(!!state.transport.isPlaying);
+
+    if (!state.tracks.length) {
+      // the list is empty — stop (do not touch src: loadTrack will change
+      // it on a new track)
+      audio.pause();
+      playBtn.textContent = '▶';
+    } else if (trackChanged) {
+      loadTrack(state.current, state.transport.isPlaying);
+    } else if (state.transport.isPlaying && prevPlaying !== state.transport.isPlaying && audio.paused) {
+      // the same track, resumption (including a late-joining client)
+      var pos = computedPos();
+      // a big BACKWARD jump is a stale shared offset, never jitter: a
+      // fresh window (0:00) always passes (pos >= -2), a desynced one
+      // keeps its actual position
+      if (isFinite(pos) && pos > 0.5 && pos >= audio.currentTime - 2) { try { audio.currentTime = pos; } catch (e) {} }
+      audio.play().then(function () {
+        if (!state.transport.isPlaying) {
+          // a canvas pause arrived while play() was still buffering —
+          // respect it
+          audio.pause();
+          post({ type: 'position', time: audio.currentTime || 0 });
+          return;
+        }
+        playBtn.textContent = '⏸';
+        markPlayStarted();
+      }).catch(function (err) {
+        if (err && err.name === 'NotAllowedError') {
+          scheduleRetry();
+        }
+      });
+    } else if (!state.transport.isPlaying && prevPlaying) {
+      // a shared pause: refresh the shared offset from the ACTUAL position
+      // even when the audio was already paused (a desynced state) —
+      // otherwise the stale offset is re-applied on the next play
+      if (!audio.paused) {
+        audio.pause();
+        clearTimeout(retryTimer); // shared pause — the retry loop must not start later
+      }
+      playBtn.textContent = '▶';
+      post({ type: 'position', time: audio.currentTime || 0 });
+    } else if (state.transport.startedAt !== prevEpoch) {
+      // the start command (if any was pending) is handled by this branch
+      selfStart = false;
+      // the shared epoch changed on the SAME track: either a seek echo
+      // (a local no-op, the audio is already there) or next/prev/
+      // play-track that resolved to the same track id — the single-track
+      // playlist case (auto-next on end, a manual next): no track change
+      // fires loadTrack, so re-sync the audio to the shared position
+      var pos = computedPos();
+      if (isFinite(pos) && Math.abs(pos - audio.currentTime) > 0.25) {
+        try { audio.currentTime = pos; } catch (e) {}
+      }
+      if (state.transport.isPlaying && audio.paused) {
+        playResolved = false; // a fresh start: the start report and the retry loop apply again
+        audio.play().then(function () {
+          if (!state.transport.isPlaying) { audio.pause(); return; }
+          playBtn.textContent = '⏸';
+          markPlayStarted();
+        }).catch(function (err) {
+          if (err && err.name === 'NotAllowedError') scheduleRetry();
+        });
+      }
+    } else if (state.transport.isPlaying && !audio.paused) {
+      // Drift correction. Established track: forward only, > 2 s (a big
+      // backward divergence mid-track is a stale offset, never jitter).
+      // Opening phase (the first OPEN_SYNC_SEC of the track): a divergence
+      // either way = a client that started on its own buffering, so every
+      // track switch re-syncs the fleet; the backward seek stays small
+      // (bounded by the track position inside the window)
+      var pos = computedPos();
+      if (isFinite(pos)) {
+        var d = pos - audio.currentTime;
+        if (d > 2 || (audio.currentTime < OPEN_SYNC_SEC && Math.abs(d) > 1)) {
+          try { audio.currentTime = pos; } catch (e) {}
+        }
+      }
+    }
+  }
+
+  window.onmessage = function (e) {
+    var msg = e.data && e.data.pluginMessage;
+    if (!msg) return;
+    if (msg.type === 'state') applyState(msg);
+  };
+
+  // Transport: the buttons act LOCALLY instantly (the window is the
+  // source of truth for its own sound) and report the shared state via
+  // the code side
+  playBtn.onclick = function () {
+    if (audio.paused) {
+      // a click inside the iframe = a user gesture: try right away
+      audio.play().then(function () {
+        playBtn.textContent = '⏸';
+        markPlayStarted();
+        if (!state.transport.isPlaying) post({ type: 'transport', isPlaying: true });
+      }).catch(function (err) {
+        if (err && err.name === 'NotAllowedError') {
+          scheduleRetry();
+        }
+      });
+    } else {
+      // pause: locally instantly (do not wait for the state round trip)
+      audio.pause();
+      playBtn.textContent = '▶';
+      clearTimeout(retryTimer);
+      post({ type: 'position', time: audio.currentTime || 0 });
+      post({ type: 'transport', isPlaying: false });
+    }
+  };
+  // manual — a MANUAL switch (goes to the shared log); the auto-next on
+  // onended sends 'next' without the flag
+  document.getElementById('nextBtn').onclick = function () { selfStart = true; post({ type: 'next', manual: true }); };
+  document.getElementById('prevBtn').onclick = function () { selfStart = true; post({ type: 'prev', manual: true }); };
+
+  // Hide the window: the iframe keeps working — the music is not interrupted
+  document.getElementById('hideBtn').onclick = function () { post({ type: 'hide-ui' }); };
+
+  // A "hidden" window — a thin clickable strip: a click expands the full
+  // player (the chip's title-bar is Figma UI and cannot be clicked)
+  var miniBar = document.getElementById('miniBar');
+  function syncMiniBar() {
+    miniBar.style.display = window.innerWidth < 300 ? 'flex' : 'none';
+    miniBar.classList.toggle('playing', !!state.transport.isPlaying);
+  }
+  window.addEventListener('resize', syncMiniBar);
+  miniBar.onclick = function () { post({ type: 'expand-ui' }); };
+  syncMiniBar();
+
+  // A deliberate X close: the iframe dies with the window — tell the code
+  // (pagehide) so it does not restore the window (on a platform death the
+  // code side distinguishes the case)
+  window.addEventListener('pagehide', function () {
+    try { post({ type: 'win-x' }); } catch (e) {}
+  });
+
+  // Seek. To the log — only at the END of the gesture (mouseup; the
+  // keyboard is suppressed); a seek = a shift > 0.5 s from seekStable
+  var seekStable = 0;
+  function seekLogAtRelease() {
+    var max = isFinite(audio.duration) ? audio.duration : 0;
+    if (max <= 0) return;
+    var t = (seekEl.value / 1000) * max;
+    if (Math.abs(t - seekStable) > 0.5) {
+      post({ type: 'seek-log', time: t });
+      seekStable = t;
+    }
+  }
+  seekEl.onmousedown = function () { seeking = true; };
+  window.addEventListener('mouseup', function () { if (seeking) { seeking = false; seekLogAtRelease(); } });
+  seekEl.addEventListener('change', seekLogAtRelease); // safety net: mouse (the keyboard is suppressed)
+  seekEl.oninput = function () {
+    var max = isFinite(audio.duration) ? audio.duration : 0;
+    var t = (seekEl.value / 1000) * max;
+    if (max > 0) {
+      try { audio.currentTime = t; } catch (e) {}
+      if (state.transport.isPlaying) {
+        post({ type: 'seek', time: t }); // re-base startedAt for the other clients
+      } else {
+        post({ type: 'position', time: t });
+      }
+      post({ type: 'progress', time: t, duration: max }); // the canvas waveform — an instant jump
+      lastProgSec = Math.floor(t);
+      seekLabel.textContent = fmt(t) + ' / ' + fmt(max);
+    }
+  };
+  audio.ontimeupdate = function () {
+    // the button always reflects the actual audio state
+    if (!audio.paused) playBtn.textContent = '⏸';
+    if (seeking) return;
+    var max = isFinite(audio.duration) ? audio.duration : 0;
+    if (max > 0) seekEl.value = String(Math.round((audio.currentTime / max) * 1000));
+    seekLabel.textContent = fmt(audio.currentTime) + ' / ' + fmt(max);
+  };
+
+  // Progress for the CANVAS waveform: the code side has no timers and only
+  // the audio knows the duration — 1×/sec while playing, only on a
+  // whole-second change (≤1 synced write/sec)
+  setInterval(function () {
+    if (audio.paused || seeking) return;
+    var max = isFinite(audio.duration) ? audio.duration : 0;
+    if (!(max > 0)) return;
+    var sec = Math.floor(audio.currentTime);
+    if (sec === lastProgSec) return;
+    lastProgSec = sec;
+    post({ type: 'progress', time: audio.currentTime, duration: max });
+  }, 1000);
+
+  // The keyboard on the range sliders is SUPPRESSED — mouse/touch only
+  function noKeySlider(el) {
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key.indexOf('Arrow') === 0 || ev.key === 'Home' || ev.key === 'End' ||
+          ev.key === 'PageUp' || ev.key === 'PageDown') ev.preventDefault();
+    });
+  }
+  noKeySlider(volumeEl);
+  noKeySlider(seekEl);
+
+  // Volume — shared by all
+  volumeEl.oninput = function () {
+    post({ type: 'volume', value: parseInt(volumeEl.value, 10) });
+  };
+  // To the log — only at the END of the drag (change): from the value at
+  // pointerdown to the end
+  var volStable = 50;
+  var volDragFrom = null;
+  var volPointer = false;
+  volumeEl.addEventListener('pointerdown', function () {
+    volPointer = true;
+    volDragFrom = parseInt(volumeEl.value, 10);
+  });
+  volumeEl.addEventListener('change', function () {
+    var to = parseInt(volumeEl.value, 10);
+    var from = volDragFrom != null ? volDragFrom : volStable;
+    volDragFrom = null;
+    volPointer = false;
+    if (to !== from) post({ type: 'volume-log', from: from, to: to });
+    volStable = to;
+  });
+
+  // Playlist name — commit on change (Enter/click away); empty — roll back
+  titleInputEl.addEventListener('change', function () {
+    var v = titleInputEl.value.trim();
+    if (v) post({ type: 'playlist-name', name: v });
+    else {
+      titleInputEl.value = state.playlistName || '';
+      titleInputEl.style.width = titleFieldWidth(titleInputEl.value);
+    }
+  });
+  // ONE entry point to editing — a click on the WHOLE group (the name or
+  // the pencil)
+  document.querySelector('.titleWrap').onclick = function () {
+    titleInputEl.focus();
+  };
+  // while typing — the field width follows the text (the name is capped
+  // at 60 chars — the same cap as the code side)
+  titleInputEl.addEventListener('input', function (ev) {
+    if (!ev.isComposing && titleInputEl.value.length > 60) titleInputEl.value = titleInputEl.value.slice(0, 60);
+    titleInputEl.style.width = titleFieldWidth(titleInputEl.value);
+  });
+
+  // --- add track: the mini form above the list ---
+  var addFormEl = document.getElementById('addForm');
+  var addUrlEl = document.getElementById('addUrl');
+  var addLabelEl = document.getElementById('addLabel');
+  var addErrEl = document.getElementById('addErr');
+  var addOkEl = document.getElementById('addOk');
+  var addCancelEl = document.getElementById('addCancel');
+  var probe = document.getElementById('addProbe'); // a separate audio — does not touch the player
+  var pendingAdd = null;  // { url, label } — the link being probed
+  var probeTimer = null;  // the probe timeout (~20 s)
+  // guard: if Figma loaded an out-of-sync ui.html (cache), the form is
+  // simply disabled — without this an uncaught TypeError would tear the
+  // IIFE and 'ready' would not reach the code side
+  var addFormReady = !!(addFormEl && addUrlEl && addLabelEl && addErrEl && addOkEl && addCancelEl && probe);
+
+  function addFormOpen() { return !!(addFormEl && addFormEl.classList.contains('open')); }
+
+  function openAddForm() {
+    if (!addFormReady || addFormOpen()) return;
+    stopProbe();
+    clearAddErr();
+    addUrlEl.value = '';
+    addLabelEl.value = '';
+    addFormEl.classList.add('open');
+    listEl.classList.add('form-open'); // the "plus" in the list is hidden while the form is open
+    addUrlEl.focus();
+  }
+
+  function closeAddForm() {
+    if (!addFormEl) return;
+    stopProbe();
+    addFormEl.classList.remove('open');
+    listEl.classList.remove('form-open');
+    clearAddErr();
+  }
+
+  function stopProbe() {
+    if (probeTimer) { clearTimeout(probeTimer); probeTimer = null; }
+    pendingAdd = null;
+    if (probe) {
+      probe.oncanplay = null;
+      probe.onerror = null;
+      try { probe.pause(); } catch (e) {}
+      probe.removeAttribute('src');
+      try { probe.load(); } catch (e) {}
+    }
+    setAddBusy(false);
+  }
+
+  function setAddBusy(busy) {
+    if (!addOkEl) return;
+    addOkEl.disabled = !!busy;
+    addOkEl.textContent = busy ? t('win.loading') : t('win.ok');
+  }
+
+  function showAddErr(text, invalid) {
+    if (!addErrEl) return;
+    addErrEl.textContent = text;
+    addUrlEl.classList.toggle('invalid', !!invalid);
+    if (invalid) addUrlEl.focus();
+  }
+
+  function clearAddErr() {
+    if (!addErrEl) return;
+    addErrEl.textContent = '';
+    addUrlEl.classList.remove('invalid');
+  }
+
+  if (addCancelEl) addCancelEl.onclick = closeAddForm;
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && addFormOpen()) closeAddForm();
+  });
+
+  if (addFormEl) addFormEl.onsubmit = function (ev) {
+    ev.preventDefault();
+    if (pendingAdd) return; // already probing — OK is blocked anyway
+    // front-end validation: the link is required + a public http(s) URL
+    var url = addUrlEl.value.trim();
+    if (!url) { showAddErr(t('win.errUrlRequired'), true); return; }
+    var u;
+    try { u = new URL(url); } catch (e) { u = null; }
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:') || u.href.length > 4096) {
+      showAddErr(t('win.errUrlInvalid'), true);
+      return;
+    }
+    clearAddErr();
+    pendingAdd = { url: url, label: addLabelEl.value.trim() };
+    setAddBusy(true);
+    probeTimer = setTimeout(function () {
+      if (!pendingAdd) return;
+      pendingAdd = null;
+      stopProbe();
+      showAddErr(t('win.errTimeout'), true);
+    }, 20000);
+    probe.oncanplay = function () {
+      if (!pendingAdd) return;
+      var p = pendingAdd;
+      stopProbe();
+      // the label is optional: the default name 'DJ [author] - #[N]' is
+      // assigned by the code side (it knows the author)
+      post({ type: 'track-added', name: p.label, url: p.url });
+      closeAddForm();
+    };
+    probe.onerror = function () {
+      if (!pendingAdd) return;
+      pendingAdd = null;
+      stopProbe();
+      showAddErr(t('win.errLoadFailed'), true);
+    };
+    probe.src = url;
+  };
+
+  audio.onerror = function () {
+    // a load error — not logged; only reset the transport to "stop"
+    playBtn.textContent = '▶';
+  };
+  audio.onended = function () {
+    selfStart = true;
+    post({ type: 'next' }); // auto-advance by the shared order (no manual — not logged)
+  };
+
+  // boot: request the state from the code side
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

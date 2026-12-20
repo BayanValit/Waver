@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" role="img" aria-label="Waver">
+  <!-- Waver — widget icon. Base shape: the oscilloscope sine wave with two
+       level-segments (traced from the Flaticon 11208690 reference), recolored
+       in the Waver violet gradient (accent #8B5CF6) over the dark squircle.
+       Master file for the community listing image; render PNG from this. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#262631"/>
+      <stop offset="1" stop-color="#141419"/>
+    </linearGradient>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="9" y1="0" x2="55" y2="0">
+      <stop offset="0" stop-color="#7C3AED"/>
+      <stop offset="0.55" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#C4B5FD"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="14.5" fill="url(#bg)" stroke="#FFFFFF" stroke-opacity="0.07"/>
+  <!-- soft glow pass under the trace -->
+  <path d="M 10 35.75 C 13.87 24.51 16.66 11.9 21.6 11.9 C 30.32 11.9 32.88 50.1 41.6 50.1 C 45.9 50.1 48.53 40.18 52 29.8" fill="none" stroke="#8B5CF6" stroke-opacity="0.25" stroke-width="8.09" stroke-linecap="round"/>
+  <!-- the sine wave: y(x) = 31 - 19.1*sin(pi*x/20 - 1.82213); 3 cubics, knots at the ends and at peak/trough; extremum handles at h/3 + 3*(sqrt(2D/3k) - h/3), i.e. 3x the sine-matched delta, so the apexes read rounder than the true sine (like the Flaticon reference) -->
+  <path d="M 10 35.75 C 13.87 24.51 16.66 11.9 21.6 11.9 C 30.32 11.9 32.88 50.1 41.6 50.1 C 45.9 50.1 48.53 40.18 52 29.8" fill="none" stroke="url(#wave)" stroke-width="3.85" stroke-linecap="round"/>
+  <!-- level segments -->
+  <path d="M 18.65 31.06 L 24.29 31.06" fill="none" stroke="url(#wave)" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 38.74 31.06 L 44.38 31.06" fill="none" stroke="url(#wave)" stroke-width="3" stroke-linecap="round"/>
+</svg>
