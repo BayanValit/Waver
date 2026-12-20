@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waver — Privacy Policy</title>
+<style>
+  :root { --ink: #1d1d2c; --muted: #5c5c6e; --line: #e4e4ee; --accent: #5a3ee0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink); background: #f6f6fa; line-height: 1.55;
+  }
+  .page { max-width: 720px; margin: 40px auto 64px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 48px 56px; }
+  h1 { font-size: 26px; letter-spacing: -0.01em; }
+  .updated { color: var(--muted); font-size: 13px; margin: 6px 0 28px; }
+  h2 { font-size: 16px; margin: 26px 0 8px; }
+  p, li { font-size: 14.5px; }
+  p { margin: 8px 0; }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  strong { font-weight: 600; }
+  .intro { font-size: 15px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: #f1f0f8; padding: 1px 5px; border-radius: 4px; }
+  footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  @media (max-width: 640px) { .page { margin: 0; border: none; border-radius: 0; padding: 32px 20px; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Waver — Privacy Policy</h1>
+  <div class="updated">Last updated: December 20, 2026</div>
+
+  <p class="intro">
+    Waver is a widget for Figma and FigJam that turns a board — a FigJam board
+    or a Figma design file — into a shared music player:
+    one person is the DJ, and every participant who opens the player hears the same
+    track at the same second. This policy explains what data the widget uses, where
+    it lives, and what the widget never does.
+  </p>
+
+  <h2>What data the widget uses</h2>
+  <ul>
+    <li>
+      <strong>Your Figma display name</strong> (via the <code>currentuser</code>
+      permission) — so the board can show who is currently the DJ and who
+      performed an action in the shared activity log.
+    </li>
+    <li>
+      <strong>Audio links added to the playlist</strong> — URLs that you or other
+      board participants add. Your machine's browser loads those audio files
+      directly from their hosting servers.
+    </li>
+  </ul>
+
+  <h2>Where the data is stored</h2>
+  <p>
+    Everything the widget keeps — the playlist, track order, current track,
+    playback position, volume, window positions, and the activity log (up to
+    1000 entries) — is stored in the <strong>board's widget state</strong>
+    (the FigJam board or the Figma file), the same storage used for the board's
+    contents. It is visible to everyone who
+    can access the board and is <strong>not stored on any server operated by the
+    developer</strong>.
+  </p>
+
+  <h2>What the widget does not do</h2>
+  <ul>
+    <li>It does not send audio files, links, names, or any other data to the developer or to any third party.</li>
+    <li>It does not collect analytics, does not track you, and sets no cookies.</li>
+    <li>It contains no third-party services or SDKs.</li>
+    <li>Its only network connections are loading the user-added audio URLs. Because playlist links can point to any domain, the widget requests broad network access; it makes no other network requests.</li>
+  </ul>
+
+  <h2>Deleting your data</h2>
+  <p>
+    Remove the widget from the file (or delete the file) and its state is
+    removed with it. There is no other storage to clear.
+  </p>
+
+  <h2>Contact</h2>
+  <p>Questions about this policy: <strong>knyazevi2339@gmail.com</strong></p>
+
+  <footer>
+    If this policy changes, the updated version will be published at the same
+    address with a new "last updated" date.
+  </footer>
+</div>
+</body>
+</html>
