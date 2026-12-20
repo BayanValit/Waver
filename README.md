@@ -4,6 +4,34 @@
 
 Waver («Wave Controller») живёт внутри доски: DJ открывает окно, выбирает трек — и он играет у всех, кто откроет плеер, в такте.
 
+## Скриншоты
+
+Кадры для листинга Figma Community и этого README лежат в `docs/screenshots/` (названия — по `docs/listing.md`): сохранил скриншот под нужным именем — README собрался сам.
+
+**Обложка** — доска с виджетом и меню-плеером, трек играет (эта же картинка — обложка листинга):
+
+![00 — cover](docs/screenshots/00-thumbnail.png)
+
+**1. Окно плеера** — плейлист, транспорт, волновая форма (трек играет):
+
+![01 — player window](docs/screenshots/01-hero.png)
+
+**2. Плитка на холсте** — имя плейлиста, DJ, трек, «Open player» (Figma Design):
+
+![02 — canvas tile](docs/screenshots/02-canvas-tile.png)
+
+**3. Свёрнутая полоска** — компактный режим на холсте:
+
+![03 — collapsed strip](docs/screenshots/03-collapsed-strip.png)
+
+**4. Добавление трека** — мини-форма по публичной ссылке:
+
+![04 — add track](docs/screenshots/04-add-track.png)
+
+**5. Журнал активности** — кто и что сделал, со временем:
+
+![05 — activity log](docs/screenshots/05-activity-log.png)
+
 ## Как это работает
 
 Синхронизация идёт **общими часами**, а не потоком аудио: трек играет локально на машине каждого участника, а в состоянии виджета на доске держится общая позиция воспроизведения. Плеер потому лёгкий: много участников ничего не грузит, и медленное подключение одного не тормозит остальных.
@@ -39,8 +67,9 @@ Waver («Wave Controller») живёт внутри доски: DJ открыв�
 | `scripts/inject-locales.cjs` | инжект словарей в `ui.html` при сборке |
 | `manifest.json` | манифест виджета (`currentuser`, networkAccess под аудио-URL) |
 | `assets/` | иконки |
-| `docs/listing.md` | кит листинга Figma Community (копии, скриншоты, видео, QA-гейт) |
-| `docs/privacy-policy.html` | privacy policy (готова к хостингу) |
+| `docs/listing.md` | кит листинга Figma Community (копии, скриншоты, QA-гейт) |
+| `docs/screenshots/` | скриншоты для README и листинга (6 кадров: обложка + 5 карусельных, имена в `listing.md`) |
+| `docs/privacy-policy.html` | privacy policy (хостится: https://bayanvalit.github.io/Waver/privacy-policy.html) |
 | `AGENTS.md` | правила работы с проектом (для AI-агентов и разработчиков) |
 
 ## Сборка и разработка
@@ -56,4 +85,4 @@ Waver («Wave Controller») живёт внутри доски: DJ открыв�
 
 ## Статус
 
-Pre-release: фичи завершены, идёт подготовка листинга Figma Community (копии, скриншоты, видео, privacy policy — см. `docs/listing.md`).
+Pre-release: фичи завершены, идёт подготовка листинга Figma Community (копии, скриншоты, privacy policy — см. `docs/listing.md`).

@@ -1,6 +1,5 @@
 {
   "name": "Waver",
-  "description": "Keep everyone on the same wave — a shared music player for Figma and FigJam boards. One DJ controls the playlist, every participant stays in sync.",
   "id": "1555837937177969440",
   "api": "1.0.0",
   "main": "dist/code.js",

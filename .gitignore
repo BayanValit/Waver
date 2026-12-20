@@ -10,3 +10,6 @@ code.js
 # IDE / OS
 .idea
 .DS_Store
+
+# Listing demo video: uploaded straight to the Figma form, not kept in git
+docs/demo.mp4

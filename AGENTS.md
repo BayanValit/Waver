@@ -37,6 +37,7 @@ Must not be violated, must not be worked around:
 - **Property menu**: a handler that returns synchronously **terminates the code run** → `onChange` must return `new Promise<void>(() => {})` (keep-alive) — do not remove
 - Canvas click = **a new code run** (`winState` self-heals in the main effect)
 - `figma.currentUser` — only **outside rendering**
+- **The widget manifest schema is strict**: unknown properties are rejected on insert ("Manifest has unexpected extra property: …"). `description` is a plugin-manifest field only — a widget manifest has no `description` (the listing description is entered in the Community publish form)
 - The widget works in **two editors**: FigJam and Figma Design (both declared in the manifest) — verify in both
 
 ## Sync model — invariants (do not break)
@@ -99,7 +100,8 @@ Must not be violated, must not be worked around:
 
 ## Pre-release (current state)
 
-- Listing: `docs/listing.md` — EN copy (name/tagline/short/long), 5 screenshots (hero in FigJam, tile in Figma Design), 30-s video, publish checklist
-- Privacy: `docs/privacy-policy.html` (contact knyazevi2339@gmail.com) — awaiting the hosting URL
-- `manifest.json` is publish-ready: description added, `currentuser` + an honest networkAccess reasoning
-- Order: QA gate on clean boards (both editors, checklist in `docs/listing.md`) → screenshots/video → Publish to community (review ~1–5 business days) → install via the community, version 1.0.0
+- Listing: `docs/listing.md` — EN copy (name/tagline/short/long), thumbnail 1920×1080 + 5 screenshots, publish checklist (demo video optional, not planned; playground file recommended instead)
+- Privacy: `docs/privacy-policy.html` (contact knyazevi2339@gmail.com) — hosted: https://bayanvalit.github.io/Waver/privacy-policy.html (GitHub Pages, repo main `/docs`)
+- `manifest.json` is publish-ready: `currentuser` + an honest networkAccess reasoning (no `description` — the widget manifest schema rejects it)
+- Publish requires 2FA on the Figma account (unless SSO); review takes up to ~2 weeks
+- Order: QA gate on clean boards (both editors, checklist in `docs/listing.md`) → thumbnail + screenshots (+ optional playground board) → Figma logo → Widgets → Manage widgets → ⋯ → Publish → install via the community, version 1.0.0
