@@ -10,9 +10,10 @@ Waver
 
 Keep everyone on the same wave — a shared music player for Figma and FigJam boards.
 
-## Short description (listing card, <250 chars)
+## Short description (listing card)
 
-Keep everyone on the same wave — a shared music player for Figma and FigJam boards. One DJ controls the playlist, every participant stays in sync. Public audio links, live canvas tile, activity log.
+Wave controller: keep everyone on the same wave — a shared music player for Figma and FigJam boards.
+One DJ controls the playlist, every participant stays in sync — no calls, no links. Public audio links, live canvas tile, activity log, anonymous likes, listener counter, live mini strip.
 
 ## Long description (listing page)
 
@@ -26,10 +27,12 @@ Waver syncs a shared clock, not the audio stream. The track plays locally on eac
 
 ### Features
 
-- **Shared playlist** — add tracks by public link (https://…/track.mp3), optional labels, drag & drop reorder
+- **Shared playlist** — add tracks by public link (https://…/track.mp3), optional labels, rename them, drag & drop reorder
 - **One DJ** — play/pause, track switching, seek, and volume sync to every open window in under a second
-- **Live canvas tile** — the current track, the DJ's name, an animated waveform, and an "Run player" button, right on the board
-- **Collapsible** — the window folds into a thin clickable strip on the canvas; it remembers where you put it
+- **Live canvas tile** — the current track, the DJ's name, an animated waveform, and a "Run player" button, right on the board
+- **Likes** — rate tracks with a heart: everyone sees the counts, nobody sees who liked what (anonymous by design)
+- **Listener counter** — 🎧 N in the player header: how many people are on the wave right now
+- **Collapsible** — the window folds into a thin live strip on the canvas: the seek line, the listeners, and the likes keep showing while the music plays; the strip remembers where you put it
 - **Activity log** — who added, removed, reordered, played, or paused, with timestamps (up to 1000 entries)
 - **Multiple windows** — each participant can open their own window whenever they want
 
@@ -129,6 +132,78 @@ Dropped from the plan to save effort: the form only requires the icon + an image
 | 14–19 | Add a track: "+" → URL + label → OK; drag the track up (reorder) |
 | 19–24 | "Collapse" → thin strip on the canvas; click the strip → the window returns to its place |
 | 24–30 | The log (eye icon) with entries; end frame: tile + "Waver — keep everyone on the same wave" |
+
+## Data security disclosure (form answers)
+
+The Publish modal's **Data security** page (optional, but recommended — an
+approved disclosure shows a "Data security info available" label on the
+Community listing). Answers for Waver; nothing in v1.1 changed them (no
+backend, no auth, no new network destinations; likes and log live in board
+state only):
+
+1. **Do you host a backend service for your plugin or widget?**
+   "No, I do not host a backend service for my plugin/widget". All sync goes
+   through Figma's own widget synced state (board state); the developer runs
+   no server. (1b/1c: not applicable.)
+2. **Does your plugin or widget make network requests with services you don't
+   host?**
+   "Makes network requests not captured by the above" + describe: "The widget
+   only fetches the public audio-file URLs (e.g. .mp3/.ogg/.wav) that users
+   themselves add to the shared playlist, hosted on any domain (manifest
+   `networkAccess.allowedDomains: *`). These GET requests carry no data read
+   or derived from Figma's APIs; there is no analytics, telemetry or tracking
+   of any kind." (Same facts as the manifest `networkAccess.reasoning`.)
+3. **Does your plugin or widget have user authentication?**
+   "No, my plugin/widget does not require or use any user authentication".
+   The widget runs inside the user's Figma session; `figma.currentUser` is
+   used only to attribute log entries and likes on the board. (3b: not
+   applicable.)
+4. **Do you store any data read/derived from Figma's plugin API?**
+   Select all that apply: **"Yes, my plugin/widget stores data read/derived
+   from Figma's plugin API in a way not captured by the above."** — not
+   "No" (the widget does store data) and not "locally" (the widget synced
+   state is board-synced Figma storage, not localStorage/clientStorage/
+   pluginData). The two required descriptions:
+   - *How and where this data is stored:* "All data is stored in the widget's
+     own synced state — the shared, Figma-provided widget storage that lives
+     inside the Figma file and syncs to every client of that file through
+     Figma's infrastructure. It holds the shared playlist (track URLs and
+     labels), playback state (current track, position, volume, transport),
+     window/strip positions, the activity log (actor name, action, timestamp)
+     and track likes (actor name, track id). Nothing is stored on developer
+     servers or in local storage; the data disappears with the file."
+   - *Who can access this data and any relevant data handling policies:*
+     "Only people with access to the Figma file can see this data — exactly
+     like the rest of the board's content. The developer never receives,
+     stores or sees any of it: no backend, no analytics or telemetry, no
+     third-party sharing. Actor names in the log and likes are the users' own
+     Figma names, already visible on the board. Data is kept for the lifetime
+     of the file's widget state; the full handling description is published
+     in the privacy policy:
+     https://bayanvalit.github.io/Waver/privacy-policy.html"
+5. **How do you manage updates to your plugin/widget?**
+   "I am a solo developer. I manage and update my plugin/widget myself."
+   Updates go through Figma's Community publish flow with Figma review; each
+   version has release notes; the source repo documents behaviour and sync
+   invariants; no remote config and no auto-updates outside Figma's review.
+
+Privacy policy URL (separate form field):
+https://bayanvalit.github.io/Waver/privacy-policy.html
+
+## Release notes (form text, Version 2)
+
+Paste into the Publish modal's Release notes field:
+
+v1.1 — social wave & stability:
+
+- Likes: rate tracks with a heart — anonymous counts in the player and on the collapsed strip (who liked what stays private)
+- Listener counter: 🎧 N in the player header and on the strip — see who's on the wave right now
+- Live collapsed strip: the folded player now shows a seek line, the listener counter and the current track's likes; click the strip to expand
+- Rename tracks in place: click the name (or the pencil), type, Enter to commit
+- Browser-based Figma supported end-to-end: the window joins the shared clock immediately (starts muted, one click unmutes)
+- Volume icon reflects level and mute; transport buttons disable when unavailable (empty playlist, single track)
+- Cleaner canvas tile: no like display, one fixed size (the old S/M/L size menu is removed — it reloaded the window)
+- Stability: the window self-heals if the platform closes it; the shared clock keeps running while nobody is listening — the next window resumes from the same position
 
 ## Publish checklist
 

@@ -64,11 +64,12 @@ Waver («Wave Controller») живёт внутри доски: DJ открыв�
 |---|---|
 | `ui.html` | iframe плеера (window-сторона): применение состояния, транспорт, список, журнал |
 | `widget-src/code.tsx` | кодовая сторона: общее состояние, обработчики, плитка на холсте, волна |
-| `widget-src/locales/en.json` | единственный словарь строк (48 ключей) |
+| `widget-src/locales/en.json` | единственный словарь строк (51 ключ) |
 | `scripts/inject-locales.cjs` | инжект словарей в `ui.html` при сборке |
 | `manifest.json` | манифест виджета (`currentuser`, networkAccess под аудио-URL) |
 | `assets/` | иконки |
-| `docs/listing.md` | кит листинга Figma Community (копии, скриншоты, QA-гейт) |
+| `docs/listing.md` | кит листинга Figma Community (копии, скриншоты, Data security, QA-гейт) |
+| `.agents/skills/` | проектные скиллы публикации: [listing-screenshots](.agents/skills/listing-screenshots/SKILL.md) (кадры → 16:9 1920×1080), [video-compress](.agents/skills/video-compress/SKILL.md) (видео → ≤10 МБ) |
 | `docs/screenshots/` | скриншоты для README и листинга (6 кадров: обложка + 5 карусельных, имена в `listing.md`) |
 | `docs/privacy-policy.html` | privacy policy (хостится: https://bayanvalit.github.io/Waver/privacy-policy.html) |
 | `AGENTS.md` | правила работы с проектом (для AI-агентов и разработчиков) |
@@ -82,6 +83,8 @@ Waver («Wave Controller») живёт внутри доски: DJ открыв�
 5. В Figma Desktop подключить проект как dev-виджет: https://www.figma.com/widget-docs/setup-guide/
 
 Важно: Figma может отдавать устаревший `ui.html` — гарантированно свежий: закрыть окно X и удалить/вставить виджет заново.
+
+Скиллы публикационных ассетов: [кадры листинга → 16:9 1920×1080](.agents/skills/listing-screenshots/SKILL.md) и [видео → ≤10 МБ](.agents/skills/video-compress/SKILL.md).
 
 Подробные правила работы, модель синхронизации и обязательный цикл проверок — в **AGENTS.md**.
 
